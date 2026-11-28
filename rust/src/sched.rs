@@ -148,19 +148,6 @@ impl Pool {
             _a: PhantomData,
         }
     }
-
-    /// queue fb, run fa, join fb
-    pub fn join2<A, B, FA, FB>(&'static self, fa: FA, fb: FB) -> (A, B)
-    where
-        A: Send,
-        B: Send,
-        FA: FnOnce() -> A + Send,
-        FB: FnOnce() -> B + Send,
-    {
-        let h = unsafe { self.spawn(fb) };
-        let a = fa();
-        (a, h.join())
-    }
 }
 
 static POOL: OnceLock<&'static Pool> = OnceLock::new();
@@ -414,23 +401,6 @@ mod tests {
         let us = dt.as_secs_f64() * 1e6 / n as f64;
         eprintln!("{n} beats in {dt:?}: {us:.1}µs per beat");
         assert!(n > 400, "{n} beats in {dt:?}");
-    }
-
-    fn sum(pool: &'static Pool, xs: &[u64]) -> u64 {
-        if xs.len() <= 1024 {
-            return xs.iter().sum();
-        }
-        let (l, r) = xs.split_at(xs.len() / 2);
-        let (a, b) = pool.join2(|| sum(pool, l), || sum(pool, r));
-        a + b
-    }
-
-    #[test]
-    fn recursive_sum_matches_sequential() {
-        let xs: Vec<u64> = (1..=1_000_000).collect();
-        let want: u64 = xs.iter().sum();
-        assert_eq!(sum(Pool::new(4), &xs), want);
-        assert_eq!(sum(Pool::new(1), &xs), want);
     }
 
     #[test]
