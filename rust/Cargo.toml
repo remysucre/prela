@@ -5,7 +5,7 @@ edition = "2024"
 default-run = "prela"
 
 [workspace]
-members = ["macros", "doom"]
+members = ["macros", "doom", "dyn"]
 
 [dependencies]
 prela-macros = { path = "macros" }
