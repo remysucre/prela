@@ -16,6 +16,7 @@ regex    = "1.10"
 smallvec = "1"
 parquet  = { version = "53", features = ["arrow"], optional = true }
 arrow    = { version = "53", optional = true }
+num-traits = "0.2.19"
 
 [features]
 default = []

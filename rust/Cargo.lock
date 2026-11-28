@@ -867,6 +867,7 @@ dependencies = [
  "arrow",
  "memchr",
  "memmap2",
+ "num-traits",
  "parquet",
  "prela-macros",
  "regex",
