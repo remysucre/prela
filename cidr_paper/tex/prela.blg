@@ -1,0 +1,91 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: prela.aux
+The style file: ACM-Reference-Format.bst
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated wiz_functions (elt_size=4) to 6000 items from 3000.
+Database file #1: ../references.bib
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated wiz_functions (elt_size=4) to 9000 items from 6000.
+Reallocated glb_str_ptr (elt_size=4) to 20 items from 10.
+Reallocated global_strs (elt_size=200001) to 20 items from 10.
+Reallocated glb_str_end (elt_size=4) to 20 items from 10.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Warning--empty year in bonczMonetDBX100HyperPipelining2005
+Warning--using date in bonczMonetDBX100HyperPipelining2005
+Warning--empty booktitle in bonczMonetDBX100HyperPipelining2005
+Warning--empty publisher in bonczMonetDBX100HyperPipelining2005
+Warning--empty address in bonczMonetDBX100HyperPipelining2005
+Warning--page numbers missing in both pages and numpages fields in bonczMonetDBX100HyperPipelining2005
+Warning--empty address in DBLP:conf/cidr/BonczZN05
+Warning--empty year in bonczMILPrimitivesQuerying1999
+Warning--using date in bonczMILPrimitivesQuerying1999
+Warning--no journal in bonczMILPrimitivesQuerying1999
+Warning--empty address in DBLP:conf/sigmod/BunemanF79
+Warning--empty address in DBLP:conf/csl/Bussche01
+Warning--empty address in DBLP:conf/cidr/Deshpande25
+Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/Deshpande25
+Warning--empty address in DBLP:conf/edbt/Dittrich26
+Warning--empty address in DBLP:conf/icdt/FletcherGLBGVW11
+Warning--empty address in DBLP:conf/fpca/GillLJ93
+Warning--empty address in DBLP:books/mk/freytagMV91/GyssensSG91
+Warning--empty address in DBLP:conf/icde/LeisK013
+Warning--empty year in libkinSQLNullsTwoValued2023
+Warning--using date in libkinSQLNullsTwoValued2023
+Warning--empty address in libkinSQLNullsTwoValued2023
+Warning--empty year in manegoldOptimizingDatabaseArchitecture2000
+Warning--using date in manegoldOptimizingDatabaseArchitecture2000
+Warning--no journal in manegoldOptimizingDatabaseArchitecture2000
+Warning--empty publisher in mckinney2010pandas
+Warning--empty address in mckinney2010pandas
+Warning--empty address in DBLP:conf/sigmod/Shipman79
+Warning--empty address in DBLP:conf/cidr/ShuteZK26
+Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/ShuteZK26
+Warning--empty year in toussaintTroublesNullsViews2022
+Warning--using date in toussaintTroublesNullsViews2022
+Warning--no journal in toussaintTroublesNullsViews2022
+Warning--empty year in tpch
+Warning--using n.d. in tpch
+You've used 40 entries,
+            6335 wiz_defined-function locations,
+            1884 strings with 30044 characters,
+and the built_in function-call counts, 47371 in all, are:
+= -- 6236
+> -- 1416
+< -- 0
++ -- 482
+- -- 501
+* -- 3373
+:= -- 4456
+add.period$ -- 206
+call.type$ -- 40
+change.case$ -- 281
+chr.to.int$ -- 39
+cite$ -- 75
+duplicate$ -- 4232
+empty$ -- 3004
+format.name$ -- 612
+if$ -- 11676
+int.to.chr$ -- 3
+int.to.str$ -- 1
+missing$ -- 152
+newline$ -- 408
+num.names$ -- 301
+pop$ -- 1571
+preamble$ -- 1
+purify$ -- 590
+quote$ -- 0
+skip$ -- 1486
+stack$ -- 0
+substring$ -- 3698
+swap$ -- 435
+text.length$ -- 0
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 884
+warning$ -- 35
+while$ -- 306
+width$ -- 0
+write$ -- 871
+(There were 35 warnings)
