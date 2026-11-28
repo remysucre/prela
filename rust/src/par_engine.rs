@@ -2,7 +2,7 @@ use ahash::AHashMap as HashMap;
 use std::hash::Hash;
 
 use crate::engine::{Compose, Dense, Drive, Fold, InvStream, Probe, VecRel};
-use crate::sched::{Reduce, run_interval};
+use crate::sched::{Reduce, run_range};
 
 /// parallel drive: `k` adds each pair to a partial result `A`; split-off pieces start from `rd.init()` and are merged back in range order
 pub trait DrivePar: Drive + Sync {
@@ -38,13 +38,18 @@ impl<D: Dense + Sync, R: Copy + Sync> DrivePar for VecRel<D, R> {
         K: Fn(&mut A, D, R) + Sync,
     {
         let v = &self.v[..];
-        run_interval(
+        run_range(
             rd,
             acc,
             0,
             v.len(),
             |_| (),
-            |acc, _, i| k(acc, D::from_idx(i), v[i]),
+            |acc, _, r: std::ops::Range<usize>| {
+                let lo = r.start;
+                for (j, &x) in v[r].iter().enumerate() {
+                    k(acc, D::from_idx(lo + j), x);
+                }
+            },
         );
     }
 }

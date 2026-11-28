@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::VecDeque;
 use std::marker::PhantomData;
+use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -265,7 +266,7 @@ where
     A: Send + 'a,
     Rd: Reduce<A>,
     S: Fn(usize) -> C + Sync,
-    B: Fn(&mut A, &mut C, usize) + Sync,
+    B: Fn(&mut A, &mut C, Range<usize>) + Sync,
 {
     fn try_split(&self) -> bool {
         let (cur, hi) = (self.cur.get(), self.hi.get());
@@ -279,7 +280,7 @@ where
         let h = unsafe {
             pool.spawn(move || {
                 let mut a = rd.init(); // acc set to reduction init
-                run_interval_in(pool, rd, &mut a, mid, hi, start, body);
+                run_range_in(pool, rd, &mut a, mid, hi, start, body);
                 a
             })
         };
@@ -325,6 +326,9 @@ fn on_beat(b: u64) {
     });
 }
 
+/// largest block of iterations run between beat checks
+const MAX_BLOCK: usize = 4096;
+
 /// runs `body` over `lo..hi`, splitting on beats and reducing `acc` with `rd`
 pub fn run_interval<A, Rd, C, S, B>(rd: &Rd, acc: &mut A, lo: usize, hi: usize, start: S, body: B)
 where
@@ -336,11 +340,17 @@ where
     run_interval_in(pool(), rd, acc, lo, hi, &start, &body);
 }
 
-/// loops over the `lo..hi` interval
-/// creates a frame for the current interval, registers it in LOOPS
-/// applies `body` to `i` in `cur..high` checking for a beat at each iteration
-/// if beat, split
-/// once done with the interval, join all pending frames
+/// like `run_interval`, but `body` is handed whole sub-ranges of `lo..hi`
+pub fn run_range<A, Rd, C, S, B>(rd: &Rd, acc: &mut A, lo: usize, hi: usize, start: S, body: B)
+where
+    A: Send,
+    Rd: Reduce<A>,
+    S: Fn(usize) -> C + Sync,
+    B: Fn(&mut A, &mut C, Range<usize>) + Sync,
+{
+    run_range_in(pool(), rd, acc, lo, hi, &start, &body);
+}
+
 fn run_interval_in<A, Rd, C, S, B>(
     pool: &'static Pool,
     rd: &Rd,
@@ -355,6 +365,41 @@ fn run_interval_in<A, Rd, C, S, B>(
     S: Fn(usize) -> C + Sync,
     B: Fn(&mut A, &mut C, usize) + Sync,
 {
+    run_range_in(
+        pool,
+        rd,
+        acc,
+        lo,
+        hi,
+        start,
+        &|a: &mut A, c: &mut C, r: Range<usize>| {
+            for i in r {
+                body(a, c, i)
+            }
+        },
+    );
+}
+
+/// loops over `lo..hi` in blocks, checking for a beat between blocks.
+/// a block is claimed (cursor moved past it) before it runs, so a split only ever takes
+/// unclaimed work. block size doubles up to `MAX_BLOCK` while no beat lands during a block
+/// and drops back to 1 when one does, so expensive bodies are still checked often.
+/// once done with the interval, join all pending frames
+fn run_range_in<A, Rd, C, S, B>(
+    pool: &'static Pool,
+    rd: &Rd,
+    acc: &mut A,
+    lo: usize,
+    hi: usize,
+    start: &S,
+    body: &B,
+) where
+    A: Send,
+    Rd: Reduce<A>,
+    S: Fn(usize) -> C + Sync,
+    B: Fn(&mut A, &mut C, Range<usize>) + Sync,
+{
+    let mut c = start(lo);
     let frame = Interval {
         cur: Cell::new(lo),
         hi: Cell::new(hi),
@@ -364,21 +409,25 @@ fn run_interval_in<A, Rd, C, S, B>(
         start,
         body,
     };
-    let mut c = start(lo);
     {
         let _reg = Registered::new(&frame);
         let mut seen = beat();
+        let mut block = 1;
         loop {
             let i = frame.cur.get();
-            if i >= frame.hi.get() {
+            let end = frame.hi.get().min(i + block);
+            if i >= end {
                 break;
             }
-            frame.cur.set(i + 1);
-            body(acc, &mut c, i);
+            frame.cur.set(end);
+            body(acc, &mut c, i..end);
             let b = beat();
             if b != seen {
                 seen = b;
+                block = 1;
                 on_beat(b);
+            } else if block < MAX_BLOCK {
+                block *= 2;
             }
         }
     }
