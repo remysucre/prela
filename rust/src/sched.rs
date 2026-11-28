@@ -1,3 +1,15 @@
+/// Heartbeat scheduler for Prela's parallel engine.
+/// We maintain a pool of worker threads each of which executes a part of a loop. On a
+/// heartbeat, each worker splits its remaining loop iterations in two and pushes the
+/// upper half onto the shared work queue.
+/// We split outer loops first, since doing so tends to split off the largest amount of work.
+/// To limit the overhead associated with checking for a heartbeat, a worker executes a batch
+/// of iterations between each check. The size of the batch increases exponentially between each
+/// check, up to a fixed bound.
+/// The main loop running function is `run_range_in`, which iterates over a loop interval and hands
+/// off chunks of indices to the loop body.
+/// The loop body is expected to handle a range of indices.
+/// `run_range_in` also checks for heartbeats and splits loops accordingly.
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::VecDeque;
 use std::marker::PhantomData;
@@ -248,7 +260,7 @@ pub fn splits() -> usize {
     SPLITS.load(Ordering::Relaxed)
 }
 
-/// a piece of the loop.
+/// a piece of a loop.
 /// `pending` stores the pieces handed off so far
 struct Interval<'a, A: Send, Rd, S, B> {
     cur: Cell<usize>,

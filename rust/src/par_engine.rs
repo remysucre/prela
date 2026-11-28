@@ -1,3 +1,6 @@
+/// Implementation of heartbeat parallel execution for Prela operators.
+/// For now, we only support parallel drive through the `DrivePar` trait, which this file implements
+/// for most operators.
 use ahash::AHashMap as HashMap;
 use std::hash::Hash;
 
@@ -15,7 +18,7 @@ pub trait DrivePar: Drive + Sync {
         K: Fn(&mut A, Self::D, Self::R) + Sync;
 }
 
-/// forward through references, since plans are built from them
+/// forward through references
 impl<T: DrivePar + ?Sized> DrivePar for &T {
     #[inline(always)]
     fn drive_par<A, Rd, K>(&self, rd: &Rd, acc: &mut A, k: &K)
