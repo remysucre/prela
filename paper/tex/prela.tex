@@ -15,7 +15,7 @@
 
 \lstdefinelanguage{Prela}{
   sensitive=true,
-  morekeywords=[1]{with,and,s,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len},
+  morekeywords=[1]{with,and,s,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
   morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
   morecomment=[l]{//},
   morestring=[b]",
@@ -35,8 +35,8 @@
 
 \lstdefinelanguage{PlainSQL}{
   sensitive=false,
-  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit},
-  morekeywords=[2]{min,max,count,sum,avg},
+  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit,like,between,case,when,then,else,end,date},
+  morekeywords=[2]{min,max,count,sum,avg,extract},
   morecomment=[l]{--},
   morestring=[b]',
 }
@@ -248,6 +248,10 @@ Its original implementation was based on MIL, an intermediate language strikingl
 MIL forms an algebra over binary relations and includes operators for selection, joins, grouping, and the like.
 These binary relations are backed by in-memory vectors, and MIL operators are simple functions over one or two input vectors.
 
+% TODO: multi-attribute outputs require imperative style
+% because multi-attributes are in the algebra, we don't need the imperative style
+% TODO: MIL also unsuitable for optimization bc imperative
+
 By storing tables as contiguous columns, MonetDB greatly reduced memory bandwidth on OLAP workloads~\cite{manegoldOptimizingDatabaseArchitecture2000}.
 And by lifting this columnar layout into the algebra, it achieved a simple and uniform data representation, which in turn led to cache- and CPU-friendly operators.
 
@@ -256,12 +260,12 @@ This prevents operator pipelining and results in large intermediate data structu
 The MIL algebra was therefore superseded by the X100 algebra and vectorized engine~\cite{DBLP:conf/cidr/BonczZN05}.
 X100 follows the basic structure of the Volcano system~\cite{DBLP:journals/tkde/Graefe94}, on which relational operators implement a \code|.next_tuple| method.
 The Volcano model avoids materializing intermediate data structures, since only one tuple is ``in flight'' at any moment.
-However, \code|.next_tuple| involves significant dynamic interpretation overhead.
+However, calling \code|.next_tuple| incurs significant interpretation overhead.
 % TODO: conceptually implements?
 X100 operators instead implement a \code|.next_batch| method that processes and returns a batch of $N = 1{,}000$ tuples, thereby amortizing interpretation overhead while keeping materialized intermediates in cache.
 
 We can enjoy the aforementioned benefits of binary algebras without paying the costs of intermediate materialization.
-As we show in section~\ref{sec-implementation}, Prela retains the binary abstraction at the storage, execution, and logical levels without incurring any memory or execution overheads.
+As we show in section~\ref{sec-implementation}, through query compilation, Prela retains the binary abstraction at the storage, execution, and logical levels without incurring any memory or execution overheads.
 
 \begin{table}
 \caption{Relational operators in Prela}
@@ -438,25 +442,26 @@ Finally, the last line \code|.gt(1950)| implements the \sql|HAVING| clause in th
 Grouping by multiple columns can be achieved with the help of \code|.and|, for example \code|movie.group_by(keyword.and(year))|.
 To aggregate over multiple columns, we can pass in a function that reduces all of them at once.
 
+% TODO: Nulls in Rel
 \subsection{\texorpdfstring{\texttt{NULL}}{NULL} Handling}
 
-Missing values are ubiquitous in real world data~\cite{toussaintTroublesNullsViews2022}.
-Any database system must handle them gracefully.
+Missing values are ubiquitous in real world data, and any database system must handle them gracefully~\cite{toussaintTroublesNullsViews2022}.
 SQL explicitly represents missing values with a special \code|NULL| marker.
-Unfortunately, SQL's implementation of \code|NULL| results in a three-valued logic: a comparison like \code|1997 < NULL| evaluates to \code|unknown| rather than \code|true| or \code|false|~\cite{libkinSQLNullsTwoValued2023}.
-This three-valued logic has long been a source of bugs and confusion.
+Unfortunately, SQL's implementation of \code|NULL| results in a three-valued logic: a comparison like \code|1997 < NULL| evaluates to \code|unknown| rather than \code|true| or \code|false|.
+This three-valued logic has long been a source of bugs and confusion~\cite{libkinSQLNullsTwoValued2023}.
 
-Prela physically encodes missing values in three ways: through omission, where a multi-valued relation is stored in CSR format and rows with no values have an empty range; with sentinels, where missing values are encoded as special values in the (nominal) domain of the relation (e.g. `usize::MAX`); and through validity masks
+Prela physically encodes missing values in three ways: through \emph{omission}, where a multi-valued relation is stored in CSR format and rows with no values have an empty range; with \emph{sentinel values}, where missing values are encoded as special values in the (nominal) domain of the relation (e.g. \code|usize::MAX|); and through \emph{validity masks}, where an auxiliary bitmask indicates non-null data.
 
-At the logical layer, 
-
-Prela takes a hybrid approach to missing data.
-Base relations do not explicitly represent missing data.
-Instead, missing data is simply omitted.
-However, nullable columns may be explicitly marked as such using an \code|.opt| operator.
-This lifts the column's type from \code|T| to \code|Option<T>|.
+At the logical layer, Prela takes a hybrid approach to representing missing data.
+In some cases, missing data should simply be ignored.
+For example, when (inner) joining on foreign keys, rows with missing foreign key values are dropped.
+Such uses are implicitly handled by Prela, much as they are in SQL.
+In other cases, explicit (i.e. language-level) reference to missing values is required.
+For example, we may be interested in the distribution of parts with unknown countries of origin.
+For such cases, Prela provides an \code|.opt| operator that lifts a column's type from \code|T| to \code|Option<T>|.
 The semantics are then derived from Rust's \code|Option| semantics.
 In particular, the logic remains two-valued: \code|None|--\code|Some<T>| comparisons evaluate to false and \code|None|--\code|None| comparisons treat \code|None| as a syntactic constant (so that \code|None == None| is \code|true|).
+\code|.opt| also allows Prela to implement e.g. left outer joins.
 
 \subsection{Discussion}
 
@@ -494,7 +499,7 @@ for i in 0..n: print(movie[i],title[i],keyword[i])
 In the above, a single loop \emph{co-iterates} over the selected table columns.
 The corresponding Prela query is \lstinline[style=prela,breaklines]|movie.select(title.and(keyword))|.
 Implemented naively, the Prela query would require two joins, one each for \code|.and| and \code|.select|.
-In general, the number of joins grows proportionally with the number of columns involved in a Prela query, which is rather expensive.
+In general, the number of joins grows proportionally with the number of columns involved in a Prela query, which would be rather expensive if naively executed.
 
 The textbook solution to remove intermediate state during query execution is the iterator model~\cite{DBLP:journals/tkde/Graefe94}.
 Iterators incur overhead like method calls and other bookkeeping operations, and two standard remedies are vectorization and query compilation~\cite{DBLP:journals/pvldb/KerstenLKNPB18}.
@@ -510,7 +515,7 @@ lhs.and(rhs).probe(x, k) =
 col.drive(k) = for i in 0..col.len: k(i, col[i])
 col.probe(i, k) = k(col[i])
 \end{lstlisting}
-\caption{CPS protocol for \texttt{.\pkw{select}}, \texttt{.\pkw{and}}, and columns}
+\caption{CPS protocol for \texttt{.\pkw{select}}, \texttt{.\pkw{and}}, and base columns}
 \label{fig-cps}
 \Description{Definitions of drive and probe for select, and, and input columns in continuation-passing style.}
 \end{figure}
@@ -530,24 +535,24 @@ We start by driving the query with a continuation \code|k| which may print each 
 movie.select(title.and(keyword)).drive(k)
 \end{lstlisting}
 
-To save space we will abbreviate \code|movie|, \code|title|, \code|keyword|, \code|.drive|, and \code|.probe| with \code|m|, \code|t|, \code|w|, \code|.drv|, and \code|.prb|, respectively.
+To save space we will abbreviate \code|movie|, \code|title|, and \code|keyword| with \code|m|, \code|t|, and \code|w| respectively.
 Expanding \code|.drive| on \code|.select| drives its left-hand-side and probes its right-hand-side:
 
 \begin{lstlisting}
-m.drv(|x, y| t.and(w).prb(y, |z| k(x, z)))
+m.drive(|x, y| t.and(w).probe(y, |z| k(x, z)))
 \end{lstlisting}
 
 As \code|m| is an input column, driving it expands to a loop:
 
 \begin{lstlisting}
-for i in 0..m.len: t.and(w).prb(i, |z| k(m[i], z))
+for i in 0..m.len: t.and(w).probe(i, |z| k(m[i], z))
 \end{lstlisting}
 
 Next, probing \code|.and| propagates to probing its arguments:
 
 \begin{lstlisting}
 for i in 0..m.len:
-    t.prb(i, |y| w.prb(i, |z| k(m[i], (y, z))))
+    t.probe(i, |y| w.probe(i, |z| k(m[i], (y, z))))
 \end{lstlisting}
 
 Finally, probing \code|title| and \code|keyword| expand to array accesses:
@@ -557,7 +562,7 @@ for i in 0..m.len: k(m[i], (t[i], w[i]))
 \end{lstlisting}
 
 At this point, we recover exactly the fused co-iteration shown earlier in this section!
-Note how we use the term \emph{expand}: in Prela's implementation, all we had to do is annotate the definition of \code|.drive| and \code|.probe| for each combinator with \code|#[inline]|, and the Rust compiler would automatically fuse the operations into tight loops.
+Note how we use the term \emph{expand}: in Prela's implementation, we simply annotate the definition of \code|.drive| and \code|.probe| for each combinator with \code|#[inline]|. The Rust compiler then automatically fuses the operations into tight loops.
 
 The main motivation for implementing Prela in continuation-passing style is to derive a self-contained, easy-to-understand prototype that can guide the construction of more full-fledged systems.
 On one hand, relying on the Rust compiler has unacceptably high latency for queries that must be compiled on-the-fly; on the other hand, data warehouses repeatedly execute the same query over gradually-changing data, which can amortize the compilation cost~\cite{DBLP:journals/pvldb/RenenHPVDNLSKK24}.
@@ -568,7 +573,7 @@ We pose a challenge to future research to match Prela's flexibility and run time
 
 In section~\ref{sec-intro} we promised that Prela leads to concise, clear, and efficient queries.
 Clarity is subjective, and measuring conciseness in lines of code only tells part of the story.
-We therefore invite the reader to compare Prela queries to their SQL counterparts to judge for themselves.\footnote{The source code for Prela and example queries are available at \url{https://prela-lang.org}.}
+We therefore invite the reader to compare Prela queries to their SQL counterparts to judge for themselves.\footnote{The source code for Prela and example queries are available at \url{https://prela-lang.org}. Appendix A provides examples of Prela and SQL queries.}
 Nevertheless, we share some ``quick numbers'' here: the Prela code for all 113 queries in the Join Order Benchmark~\cite{DBLP:journals/pvldb/LeisGMBK015} (JOB) total ${\sim}1000$ lines, while the original SQL queries span over 4000 lines; for TPC-H~\cite{tpch}, it takes Prela ${\sim}300$ lines to express all 22 queries, whereas the SQL queries span ${\sim}600$ lines.
 Prela achieves more savings on JOB because the queries there join together many tables, and the implicit/structural joins in Prela avoids spelling out the join conditions, as demonstrated in figure~\ref{fig-job16b}.
 
@@ -604,7 +609,7 @@ For TPC-H, the plot shows two sets of queries: the circular dots represent \emph
 These queries run in 1.13s, which is 1.11$\times$ faster than DuckDB's 1.26s.
 It is easy to further improve the performance of the Prela queries.
 By directly rewriting the queries, we were able to speed them up by reordering joins, introducing materialization points, and specifying data structures like bit sets for materialized intermediates.
-The tuned queries take 0.44s, 2.86$\times$ faster than DuckDB.
+The tuned queries are 2.86$\times$ faster than DuckDB.
 
 The experiments show how Prela empowers the programmer to fine tune query performance, and a future query optimizer can achieve results on par or exceeding that of current systems.
 
@@ -620,10 +625,365 @@ Future work include parallelization, fast compilation, and query optimization of
 
 \appendix
 
-\section{Appendix}\label{app-a}
+\section{Prela and SQL Side by Side}\label{app-a}
 
-\subsection{Subtitle}
+This appendix compares four queries in SQL and Prela: JOB queries 29a and 33a, and TPC-H queries 8 and 18.
+The Prela code is taken from our implementation.
+We omit \sql|MIN(...)| and \sql|ORDER BY(...)| from the SQL queries as these operations are not part of Prela and are handled by host Rust (theya re usually one-liners).
+The SQL queries have been reformatted to save space, but are otherwise unchanged.
 
-Text.
+\subsubsection*{JOB 29a}
+Figure~\ref{fig-job29a} shows one of the largest queries in JOB, which joins 17 tables.
+Of its 43 \sql|WHERE| predicates, 28 are join conditions, and 10 of these only restate that the five tables keyed by movie ID agree on the movie.
+The Prela query has no join conditions at all: each predicate sits under the attribute it constrains, so the nesting mirrors the shape of the data.
+Note also that \code|alias| and \code|bio| inside \code|person.with(...)| simply require that the person has some alias and some trivia, which SQL expresses by joining \sql|aka_name| and \sql|person_info| and never using them.
+
+\subsubsection*{JOB 33a}
+Figure~\ref{fig-job33a} finds pairs of linked TV series.
+In SQL, every table on the path from one series to its company and rating must be aliased twice, once for each side of the link.
+In Prela, the same subqueries describe both sides: \code|company.select(company_name)|, the \code|data| rating lookup, and \code|title| appear once applied to the original movie and once applied to the \code|target| of each link.
+
+\subsubsection*{JOB 30c}
+Figure~\ref{fig-job30c} finds the genre, vote count, title, and male writers of violent movies with a complete, verified cast.
+Of its 29 \sql|WHERE| predicates, 21 are join conditions, and 15 of these only state that six tables agree on the movie ID.
+In Prela, each output column is a single subquery under \code|.select|, and the movie ID is never mentioned.
+
+\subsubsection*{TPC-H Q8}
+Figure~\ref{fig-tpch8} computes Brazil's market share per year.
+The SQL query needs a derived table, two copies of \sql|nation|, and a \sql|CASE| expression.
+Prela navigates from each lineitem to the customer's region and the supplier's nation along key/foreign-key paths, and folds both sums in one pass.
+
+\subsubsection*{TPC-H Q18}
+Figure~\ref{fig-tpch18} lists large orders.
+The SQL query aggregates \sql|lineitem| twice: once in the subquery to find the large orders, and again in the outer query to output their total quantity, grouping by five columns that are all determined by the order key.
+Prela groups once by order, filters the sums, and attaches the order and customer attributes with \code|.and|.
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+SELECT MIN(chn.name) AS voiced_char,
+       MIN(n.name) AS voicing_actress,
+       MIN(t.title) AS voiced_animation
+FROM aka_name AS an, complete_cast AS cc,
+     comp_cast_type AS cct1, comp_cast_type AS cct2,
+     char_name AS chn, cast_info AS ci,
+     company_name AS cn, info_type AS it,
+     info_type AS it3, keyword AS k,
+     movie_companies AS mc, movie_info AS mi,
+     movie_keyword AS mk, name AS n,
+     person_info AS pi, role_type AS rt, title AS t
+WHERE cct1.kind = 'cast'
+  AND cct2.kind = 'complete+verified'
+  AND chn.name = 'Queen'
+  AND ci.note IN ('(voice)', '(voice) (uncredited)',
+                  '(voice: English version)')
+  AND cn.country_code = '[us]'
+  AND it.info = 'release dates'
+  AND it3.info = 'trivia'
+  AND k.keyword = 'computer-animation'
+  AND mi.info IS NOT NULL
+  AND (mi.info LIKE 'Japan:%200%'
+       OR mi.info LIKE 'USA:%200%')
+  AND n.gender = 'f'
+  AND n.name LIKE '%An%'
+  AND rt.role = 'actress'
+  AND t.title = 'Shrek 2'
+  AND t.production_year BETWEEN 2000 AND 2010
+  AND t.id = mi.movie_id AND t.id = mc.movie_id
+  AND t.id = ci.movie_id AND t.id = mk.movie_id
+  AND t.id = cc.movie_id
+  AND mc.movie_id = ci.movie_id
+  AND mc.movie_id = mi.movie_id
+  AND mc.movie_id = mk.movie_id
+  AND mc.movie_id = cc.movie_id
+  AND mi.movie_id = ci.movie_id
+  AND mi.movie_id = mk.movie_id
+  AND mi.movie_id = cc.movie_id
+  AND ci.movie_id = mk.movie_id
+  AND ci.movie_id = cc.movie_id
+  AND mk.movie_id = cc.movie_id
+  AND cn.id = mc.company_id AND it.id = mi.info_type_id
+  AND n.id = ci.person_id AND rt.id = ci.role_id
+  AND n.id = an.person_id
+  AND ci.person_id = an.person_id
+  AND chn.id = ci.person_role_id
+  AND n.id = pi.person_id
+  AND ci.person_id = pi.person_id
+  AND it3.id = pi.info_type_id AND k.id = mk.keyword_id
+  AND cct1.id = cc.subject_id AND cct2.id = cc.status_id;
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+movie.with(complete_cast.with(subject.eq("cast")
+                         .and(status.eq("complete+verified")))
+      .and(company.select(country).eq("[us]"))
+      .and(info.with(info_ty.eq("release dates")
+                 .and(info_info.rx("^Japan:.*200|^USA:.*200"))))
+      .and(keyword.eq("computer-animation"))
+      .and(production_year.between(2000, 2010)))
+   .select(cast.with(cast_note.is_in(["(voice)",
+                                    "(voice) (uncredited)",
+                                    "(voice: English version)"])
+                 .and(role.eq("actress")))
+             .select(character.eq("Queen")
+                 .and(person.with(gender.eq("f")
+                                 .and(alias)
+                                 .and(bio.select(personinfo_ty)
+                                         .eq("trivia")))
+                           .select(person_name.rx("An"))))
+      .and(title.eq("Shrek 2")))
+   .fold_flat(None, |m, ((c, n), t)| Some(match m {
+       None => ((c, n), t),
+       Some(((cm, nm), tm)) => ((cm.min(c), nm.min(n)), tm.min(t)),
+   }))
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 29a in SQL (left) and Prela (right)}
+\label{fig-job29a}
+\Description{Side by side, the 17-table SQL formulation of JOB query 29a and the equivalent 18-line Prela query.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+SELECT MIN(cn1.name) AS first_company,
+       MIN(cn2.name) AS second_company,
+       MIN(mi_idx1.info) AS first_rating,
+       MIN(mi_idx2.info) AS second_rating,
+       MIN(t1.title) AS first_movie,
+       MIN(t2.title) AS second_movie
+FROM company_name AS cn1, company_name AS cn2,
+     info_type AS it1, info_type AS it2,
+     kind_type AS kt1, kind_type AS kt2,
+     link_type AS lt, movie_companies AS mc1,
+     movie_companies AS mc2, movie_info_idx AS mi_idx1,
+     movie_info_idx AS mi_idx2, movie_link AS ml,
+     title AS t1, title AS t2
+WHERE cn1.country_code = '[us]'
+  AND it1.info = 'rating'
+  AND it2.info = 'rating'
+  AND kt1.kind IN ('tv series')
+  AND kt2.kind IN ('tv series')
+  AND lt.link IN ('sequel', 'follows', 'followed by')
+  AND mi_idx2.info < '3.0'
+  AND t2.production_year BETWEEN 2005 AND 2008
+  AND lt.id = ml.link_type_id
+  AND t1.id = ml.movie_id AND t2.id = ml.linked_movie_id
+  AND it1.id = mi_idx1.info_type_id
+  AND t1.id = mi_idx1.movie_id AND kt1.id = t1.kind_id
+  AND cn1.id = mc1.company_id AND t1.id = mc1.movie_id
+  AND ml.movie_id = mi_idx1.movie_id
+  AND ml.movie_id = mc1.movie_id
+  AND mi_idx1.movie_id = mc1.movie_id
+  AND it2.id = mi_idx2.info_type_id
+  AND t2.id = mi_idx2.movie_id AND kt2.id = t2.kind_id
+  AND cn2.id = mc2.company_id AND t2.id = mc2.movie_id
+  AND ml.linked_movie_id = mi_idx2.movie_id
+  AND ml.linked_movie_id = mc2.movie_id
+  AND mi_idx2.movie_id = mc2.movie_id;
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+movie.with(kind.eq("tv series"))
+   .select(company.with(country.eq("[us]"))
+                .select(company_name)
+      .and(data.with(data_ty.eq("rating"))
+             .select(data_text))
+      .and(title)
+      .and(link.with(link_ty.is_in(["sequel",
+                                  "follows", "followed by"]))
+             .select(target.with(kind.eq("tv series")
+                            .and(production_year.between(2005, 2008))))
+             .select(company.select(company_name)
+                 .and(data.with(data_ty.eq("rating"))
+                        .select(data_text.lt("3.0")))
+                 .and(title))))
+   .fold_flat(None, |m, (((c1, r1), t1), ((c2, r2), t2))| Some(match m {
+       None => (((c1, r1), t1), ((c2, r2), t2)),
+       Some((((c1m, r1m), t1m), ((c2m, r2m), t2m))) =>
+           (((c1m.min(c1), r1m.min(r1)), t1m.min(t1)),
+            ((c2m.min(c2), r2m.min(r2)), t2m.min(t2))),
+   }))
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 33a in SQL (left) and Prela (right)}
+\label{fig-job33a}
+\Description{Side by side, the SQL formulation of JOB query 33a, which aliases each table twice, and the equivalent Prela query, which reuses the same subqueries for both linked movies.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+SELECT MIN(mi.info) AS movie_budget,
+       MIN(mi_idx.info) AS movie_votes,
+       MIN(n.name) AS writer,
+       MIN(t.title) AS complete_violent_movie
+FROM complete_cast AS cc, comp_cast_type AS cct1,
+     comp_cast_type AS cct2, cast_info AS ci,
+     info_type AS it1, info_type AS it2,
+     keyword AS k, movie_info AS mi,
+     movie_info_idx AS mi_idx, movie_keyword AS mk,
+     name AS n, title AS t
+WHERE cct1.kind = 'cast'
+  AND cct2.kind = 'complete+verified'
+  AND ci.note IN ('(writer)', '(head writer)',
+                  '(written by)', '(story)',
+                  '(story editor)')
+  AND it1.info = 'genres'
+  AND it2.info = 'votes'
+  AND k.keyword IN ('murder', 'violence', 'blood', 'gore',
+                    'death', 'female-nudity', 'hospital')
+  AND mi.info IN ('Horror', 'Action', 'Sci-Fi',
+                  'Thriller', 'Crime', 'War')
+  AND n.gender = 'm'
+  AND t.id = mi.movie_id AND t.id = mi_idx.movie_id
+  AND t.id = ci.movie_id AND t.id = mk.movie_id
+  AND t.id = cc.movie_id
+  AND ci.movie_id = mi.movie_id
+  AND ci.movie_id = mi_idx.movie_id
+  AND ci.movie_id = mk.movie_id
+  AND ci.movie_id = cc.movie_id
+  AND mi.movie_id = mi_idx.movie_id
+  AND mi.movie_id = mk.movie_id
+  AND mi.movie_id = cc.movie_id
+  AND mi_idx.movie_id = mk.movie_id
+  AND mi_idx.movie_id = cc.movie_id
+  AND mk.movie_id = cc.movie_id
+  AND n.id = ci.person_id
+  AND it1.id = mi.info_type_id
+  AND it2.id = mi_idx.info_type_id
+  AND k.id = mk.keyword_id
+  AND cct1.id = cc.subject_id AND cct2.id = cc.status_id;
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+movie.with(complete_cast.with(subject.eq("cast")
+                         .and(status.eq("complete+verified")))
+      .and(keyword.is_in(["murder", "violence", "blood", "gore",
+                          "death", "female-nudity", "hospital"])))
+   .select(info.with(info_ty.eq("genres")
+                 .and(info_info.is_in(["Horror", "Action", "Sci-Fi",
+                                       "Thriller", "Crime", "War"])))
+             .select(info_info)
+      .and(data.with(data_ty.eq("votes"))
+             .select(data_text))
+      .and(title)
+      .and(cast.with(cast_note.is_in(["(writer)", "(head writer)",
+                                      "(written by)", "(story)",
+                                      "(story editor)"]))
+             .select(person.with(gender.eq("m")))
+             .select(person_name)))
+   .fold_flat(None, |m, (((g, v), t), n)| Some(match m {
+       None => (((g, v), t), n),
+       Some((((gm, vm), tm), nm)) =>
+           (((gm.min(g), vm.min(v)), tm.min(t)), nm.min(n)),
+   }))
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 30c in SQL (left) and Prela (right)}
+\label{fig-job30c}
+\Description{Side by side, the 12-table SQL formulation of JOB query 30c and the equivalent Prela query.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+SELECT o_year,
+       sum(CASE WHEN nation = 'BRAZIL'
+                THEN volume ELSE 0 END)
+         / sum(volume) AS mkt_share
+FROM (SELECT extract(year FROM o_orderdate) AS o_year,
+             l_extendedprice * (1 - l_discount) AS volume,
+             n2.n_name AS nation
+      FROM part, supplier, lineitem, orders,
+           customer, nation n1, nation n2, region
+      WHERE p_partkey = l_partkey
+        AND s_suppkey = l_suppkey
+        AND l_orderkey = o_orderkey
+        AND o_custkey = c_custkey
+        AND c_nationkey = n1.n_nationkey
+        AND n1.n_regionkey = r_regionkey
+        AND r_name = 'AMERICA'
+        AND s_nationkey = n2.n_nationkey
+        AND o_orderdate BETWEEN date '1995-01-01'
+                            AND date '1996-12-31'
+        AND p_type = 'ECONOMY ANODIZED STEEL'
+     ) AS all_nations
+GROUP BY o_year
+ORDER BY o_year
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+let mut rows = Vec::new();
+lineitem.with(l_part.select(p_ty).eq("ECONOMY ANODIZED STEEL"))
+   .group_by(l_order.with(o_customer.select(c_nation)
+                                    .select(n_region)
+                                    .select(r_name)
+                                    .eq("AMERICA"))
+                    .select(o_date.between(19950101, 19961231))
+                    .map(|d| d / 10000))
+   .select(extendedprice.and(discount)
+      .and(l_supplier.select(s_nation).select(n_name)))
+   .fold((0.0, 0.0), |(b, t), ((e, dc), nm)| {
+       let v = e * (1.0 - dc);
+       (b + if nm == "BRAZIL" { v } else { 0.0 }, t + v)
+   })
+   .map(|(b, t)| b / t)
+   .drive(|y, share| rows.push((y, share)));
+rows.sort_by_key(|&(y, _)| y);
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 8 in SQL (left) and Prela (right)}
+\label{fig-tpch8}
+\Description{Side by side, the SQL formulation of TPC-H query 8 with a derived table and CASE expression, and the equivalent Prela query using group_by and fold.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+SELECT c_name, c_custkey, o_orderkey,
+       o_orderdate, o_totalprice, sum(l_quantity)
+FROM customer, orders, lineitem
+WHERE o_orderkey IN (SELECT l_orderkey
+                       FROM lineitem
+                      GROUP BY l_orderkey
+                     HAVING sum(l_quantity) > 300)
+  AND c_custkey = o_custkey
+  AND o_orderkey = l_orderkey
+GROUP BY c_name, c_custkey, o_orderkey,
+         o_orderdate, o_totalprice
+ORDER BY o_totalprice DESC, o_orderdate
+LIMIT 100
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+let mut rows = Vec::new();
+lineitem.group_by(l_order)
+        .select(quantity)
+        .fold(0.0, |a, q| a + q)
+        .gt(300.0)
+        .and(totalprice.and(o_date)
+                .and(o_customer.select(c_name)
+                               .and(o_customer)))
+        .drive(|o, v| rows.push((o, v)));
+rows.sort_by(|(_, (_, ((p1, d1), _))), (_, (_, ((p2, d2), _)))|
+    p2.partial_cmp(p1).unwrap().then(d1.cmp(d2)));
+rows.truncate(100);
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 18 in SQL (left) and Prela (right)}
+\label{fig-tpch18}
+\Description{Side by side, the SQL formulation of TPC-H query 18 with an IN subquery, and the equivalent seven-line Prela query.}
+\end{figure*}
 
 \end{document}
