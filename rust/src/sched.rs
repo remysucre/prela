@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn interval_sum_splits_and_matches() {
         start_clock(Duration::from_micros(100));
-        let xs: Vec<u64> = (0..5_000_000).collect();
+        let xs: Vec<u64> = (0..20_000_000).collect();
         let want: u64 = xs.iter().sum();
         let before = splits();
         let mut acc = 0;
@@ -569,6 +569,43 @@ mod tests {
         );
         let want: Vec<_> = (0..n).map(|i| (row_of(i), i)).collect();
         assert_eq!(acc, want);
+    }
+
+    #[test]
+    fn range_blocks_cover_in_order() {
+        start_clock(Duration::from_micros(100));
+        let n = 3_000_000;
+        let rd = (
+            Vec::new,
+            |a: &mut Vec<Range<usize>>, b: Vec<Range<usize>>| a.extend(b),
+        );
+        let mut acc = Vec::new();
+        run_range_in(Pool::new(4), &rd, &mut acc, 0, n, &|_| (), &|a, _, r| {
+            a.push(r)
+        });
+        assert_eq!(acc.first().unwrap().start, 0);
+        assert_eq!(acc.last().unwrap().end, n);
+        assert!(acc.windows(2).all(|w| w[0].end == w[1].start));
+        assert!(acc.iter().all(|r| r.start < r.end && r.len() <= MAX_BLOCK));
+        assert!(acc.iter().any(|r| r.len() > 1));
+    }
+
+    #[test]
+    fn interval_shorter_than_block() {
+        start_clock(Duration::from_micros(100));
+        for n in [0usize, 1, 3, 100] {
+            let mut acc = 0;
+            run_interval_in(
+                Pool::new(4),
+                &sum_rd(),
+                &mut acc,
+                0,
+                n,
+                &|_| (),
+                &|a, _, i| *a += i as u64,
+            );
+            assert_eq!(acc, (n * n.saturating_sub(1) / 2) as u64);
+        }
     }
 
     #[test]
