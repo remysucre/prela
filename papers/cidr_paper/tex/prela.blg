@@ -12,6 +12,7 @@ Reallocated glb_str_ptr (elt_size=4) to 20 items from 10.
 Reallocated global_strs (elt_size=200001) to 20 items from 10.
 Reallocated glb_str_end (elt_size=4) to 20 items from 10.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
+Warning--page numbers missing in both pages and numpages fields in DBLP:journals/corr/abs-2504-10323
 Warning--empty year in bonczMonetDBX100HyperPipelining2005
 Warning--using date in bonczMonetDBX100HyperPipelining2005
 Warning--empty booktitle in bonczMonetDBX100HyperPipelining2005
@@ -39,6 +40,9 @@ Warning--using date in manegoldOptimizingDatabaseArchitecture2000
 Warning--no journal in manegoldOptimizingDatabaseArchitecture2000
 Warning--empty publisher in mckinney2010pandas
 Warning--empty address in mckinney2010pandas
+Warning--empty address in DBLP:conf/cidr/NeumannL24
+Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/NeumannL24
+Warning--empty address in DBLP:conf/dbpl/Rodriguez15
 Warning--empty address in DBLP:conf/sigmod/Shipman79
 Warning--empty address in DBLP:conf/cidr/ShuteZK26
 Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/ShuteZK26
@@ -47,45 +51,45 @@ Warning--using date in toussaintTroublesNullsViews2022
 Warning--no journal in toussaintTroublesNullsViews2022
 Warning--empty year in tpch
 Warning--using n.d. in tpch
-You've used 40 entries,
+You've used 44 entries,
             6335 wiz_defined-function locations,
-            1884 strings with 30044 characters,
-and the built_in function-call counts, 47371 in all, are:
-= -- 6236
-> -- 1416
+            1908 strings with 31126 characters,
+and the built_in function-call counts, 51800 in all, are:
+= -- 6738
+> -- 1608
 < -- 0
-+ -- 482
-- -- 501
-* -- 3373
-:= -- 4456
-add.period$ -- 206
-call.type$ -- 40
-change.case$ -- 281
-chr.to.int$ -- 39
-cite$ -- 75
-duplicate$ -- 4232
-empty$ -- 3004
-format.name$ -- 612
-if$ -- 11676
++ -- 551
+- -- 574
+* -- 3714
+:= -- 4919
+add.period$ -- 225
+call.type$ -- 44
+change.case$ -- 316
+chr.to.int$ -- 43
+cite$ -- 83
+duplicate$ -- 4609
+empty$ -- 3274
+format.name$ -- 693
+if$ -- 12706
 int.to.chr$ -- 3
 int.to.str$ -- 1
-missing$ -- 152
-newline$ -- 408
-num.names$ -- 301
-pop$ -- 1571
+missing$ -- 166
+newline$ -- 447
+num.names$ -- 329
+pop$ -- 1742
 preamble$ -- 1
-purify$ -- 590
+purify$ -- 657
 quote$ -- 0
-skip$ -- 1486
+skip$ -- 1623
 stack$ -- 0
-substring$ -- 3698
-swap$ -- 435
+substring$ -- 3959
+swap$ -- 461
 text.length$ -- 0
 text.prefix$ -- 0
 top$ -- 0
-type$ -- 884
-warning$ -- 35
-while$ -- 306
+type$ -- 990
+warning$ -- 39
+while$ -- 333
 width$ -- 0
-write$ -- 871
-(There were 35 warnings)
+write$ -- 952
+(There were 39 warnings)

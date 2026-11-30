@@ -15,7 +15,7 @@
 
 \lstdefinelanguage{Prela}{
   sensitive=true,
-  morekeywords=[1]{with,and,s,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
+  morekeywords=[1]{with,and,s,eq,select,gt,lt,filt,reduce,fold,fold_flat,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
   morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
   morecomment=[l]{//},
   morestring=[b]",
@@ -51,6 +51,53 @@
   columns=fullflexible,
   keepspaces=true,
   upquote=true,
+}
+
+\lstdefinestyle{ext}{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=[1]{\color{CodeKeyword}\bfseries},
+  keywordstyle=[2]{\color{CodeFunction}},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fixed,
+  basewidth=0.5em,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+}
+
+\lstdefinelanguage{GoogleSQL}[]{PlainSQL}{
+  morekeywords=[1]{unnest},
+}
+
+\lstdefinelanguage{SaneQL}{
+  sensitive=true,
+  morekeywords=[1]{let,define},
+  morekeywords=[2]{filter,join,map,project,group,aggregate,order,as,like,in,between,extract,min,sum,case,desc},
+  morestring=[b]',
+}
+
+\lstdefinelanguage{PRQL}{
+  sensitive=true,
+  morekeywords=[1]{from,join,filter,derive,select,group,aggregate,sort,take,case,in,true},
+  morekeywords=[2]{min,sum},
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+
+\lstdefinelanguage{Rel}{
+  sensitive=true,
+  morekeywords=[1]{def,and,or,not,exists,forall,where},
+  morekeywords=[2]{min,sum,like_match,date_year},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\lstdefinelanguage{Gremlin}{
+  sensitive=true,
+  morekeywords=[1]{g},
+  morekeywords=[2]{V,hasLabel,has,where,out,in,as,select,by,fold,unfold,project,min,sum,group,order,limit,math,choose,constant,is,values,substring,keys},
+  morestring=[b]',
 }
 
 \newcommand{\pkw}[1]{\textcolor{CodeFunction}{\textbf{#1}}}
@@ -591,8 +638,8 @@ Each query is executed 5 times and the median run time is reported.
 We ran the TPC-H experiments at scale factors 1 through 8 and observed similar results; figure~\ref{fig-perf} reports SF=1 results.
 
 \begin{figure}
-\includegraphics[width=0.5\linewidth]{../../rust/bench/job_scatter.pdf}%
-\includegraphics[width=0.5\linewidth]{../../rust/bench/tpch_scatter.pdf}
+\includegraphics[width=0.5\linewidth]{../../../rust/bench/job_scatter.pdf}%
+\includegraphics[width=0.5\linewidth]{../../../rust/bench/tpch_scatter.pdf}
 \caption{Performance comparison of Prela and DuckDB: each data point represents a query, where the $x$-coordinate is DuckDB's run time, and the $y$-coordinate is Prela's run time}
 \label{fig-perf}
 \Description{Two scatter plots comparing per-query run times of Prela against DuckDB on JOB and TPC-H.}
@@ -632,11 +679,53 @@ The Prela code is taken from our implementation.
 We omit \sql|MIN(...)| and \sql|ORDER BY(...)| from the SQL queries as these operations are not part of Prela and are handled by host Rust (theya re usually one-liners).
 The SQL queries have been reformatted to save space, but are otherwise unchanged.
 
+Each SQL/Prela figure is followed by translations of the same query into five other languages: GoogleSQL with join columns~\cite{DBLP:conf/cidr/ShuteZK26}, SaneQL~\cite{DBLP:conf/cidr/NeumannL24}, PRQL~\cite{prql}, Rel~\cite{DBLP:journals/corr/abs-2504-10323}, and Gremlin~\cite{DBLP:conf/dbpl/Rodriguez15}.
+These translations are ours.
+For GoogleSQL, we assume join columns are inferred from foreign keys: an N:1 join column is named after its foreign-key column without the \sql|_id| suffix (e.g., \sql|ci.person|), and a 1:N join column is named after the referencing table (e.g., \sql|t.cast_info|); on TPC-H we follow the naming of~\cite{DBLP:conf/cidr/ShuteZK26}.
+For Rel, we assume the schema is in graph normal form: each column \texttt{c} of a table with alias \texttt{a} (or each TPC-H column) is a binary relation \texttt{a\_c} from row identifiers to values, and foreign keys drop their \texttt{\_id} or \texttt{key} suffix (e.g., \texttt{ci\_person}, \texttt{l\_order}).
+For Gremlin, each row is a vertex labeled with its table, each column is a vertex property, and each foreign key is an edge from the referencing to the referenced row, labeled as in Rel without the table alias; dates are ISO-8601 strings.
+
 \subsubsection*{JOB 29a}
 Figure~\ref{fig-job29a} shows one of the largest queries in JOB, which joins 17 tables.
-Of its 43 \sql|WHERE| predicates, 28 are join conditions, and 10 of these only restate that the five tables keyed by movie ID agree on the movie.
-The Prela query has no join conditions at all: each predicate sits under the attribute it constrains, so the nesting mirrors the shape of the data.
-Note also that \code|alias| and \code|bio| inside \code|person.with(...)| simply require that the person has some alias and some trivia, which SQL expresses by joining \sql|aka_name| and \sql|person_info| and never using them.
+Of its 43 \sql|WHERE| predicates, 28 are join conditions, all foreign-key--primary-key joins.
+The Prela query has no join conditions at all.
+For example, SQL must join \code|title| with \code|complete_cast| and \code|comp_cast_type| to select movies whose cast subject is \code|"cast"|, requlting in the following code:
+\begin{lstlisting}[style=sql]
+WHERE cct1.kind = 'cast'
+AND t.id = cc.movie_id
+AND cct1.id = cc.subject_id
+\end{lstlisting}
+By contrast, the condition is expressed in Prela as 
+\begin{lstlisting}
+movie.with(complete_cast.with(subject.eq("cast")))
+\end{lstlisting}
+In Prela, join conditions are implicit in the structure of the query.
+(Note that the \code|title| table has been renamed to the \code|movie| entity.)
+
+Further consequences of this design stand out.
+First, join conditions are not only implicit but \emph{local}: the join appears precisely where it is used.
+By contrast, the join conditions in the SQL query appear arbitrarily far from where they are actually used.
+Second, many of the join conditions in the SQL query are redundant, due to the transitivity of identity.
+Third, and more worryingly, it is all too easy to omit a join condition from a SQL query, leading to incorrect output and degraded performance.
+By contrast, a Prela query encodes precisely the required joins.
+
+GoogleSQL greatly reduces the number of join conditions by defining \emph{join columns}.
+If $r$ maintains a foreign key reference to $t$, then a join column of $r$ for that foreign key adds a column to $r$ containing the rows of $t$ referenced by each row of $r$.
+The query assumes that join columns are available for all foreign key relationships.
+Note the similarity between path traversal using join columns in GoogleSQL and the \code|select| operator in Prela: GoogleSQL's \code|t.movie_keyword.keyword.keyword| corresponds to Prela's \code|movie.select(keyword)|.
+Join columns remove the possibility of redundant or missing join conditions.
+And they alleviate the non-locality of join conditions.
+Nevertheless, GoogleSQL still separates joins from their use, with the former making up the \code|FROM| clause and the latter the \code|SELECT| and \code|WHERE| claudes.
+In Prela, foreign key joins expressed through \code|select| do not need to be declared.
+As a result, Prela avoids \emph{all} explicit join conditions.
+
+Like Prela, SaneQL provides an algebraic query language, in which a query consists in a tree of relational operators.
+SaneQL shares Prela's object-oriented syntax, with \code|r.join(t, ...)| playing a role analogous to Prela's \code|r.select(t)| and \code|r.filter(cond)| corresponding to Prela's \code|r.with(cond)|.
+SaneQL specifies join conditions the join operator, so conditions remain local.
+Moreover, filters are applied directly to the subqueries they constrain, again achieving locality.
+In addition, SaneQL provides convenient means to define parametrized queries. 
+Unfortunately, SaneQL still requires explicit join conditions, introducing boilerplate and opportunities for mistakes.
+
 
 \subsubsection*{JOB 33a}
 Figure~\ref{fig-job33a} finds pairs of linked TV series.
@@ -658,6 +747,7 @@ Figure~\ref{fig-tpch18} lists large orders.
 The SQL query aggregates \sql|lineitem| twice: once in the subquery to find the large orders, and again in the outer query to output their total quantity, grouping by five columns that are all determined by the order key.
 Prela groups once by order, filters the sums, and attaches the order and customer attributes with \code|.and|.
 
+\clearpage
 \begin{figure*}
 \footnotesize
 \begin{minipage}[t]{0.49\textwidth}
@@ -690,8 +780,10 @@ WHERE cct1.kind = 'cast'
   AND rt.role = 'actress'
   AND t.title = 'Shrek 2'
   AND t.production_year BETWEEN 2000 AND 2010
-  AND t.id = mi.movie_id AND t.id = mc.movie_id
-  AND t.id = ci.movie_id AND t.id = mk.movie_id
+  AND t.id = mi.movie_id 
+  AND t.id = mc.movie_id
+  AND t.id = ci.movie_id 
+  AND t.id = mk.movie_id
   AND t.id = cc.movie_id
   AND mc.movie_id = ci.movie_id
   AND mc.movie_id = mi.movie_id
@@ -703,35 +795,39 @@ WHERE cct1.kind = 'cast'
   AND ci.movie_id = mk.movie_id
   AND ci.movie_id = cc.movie_id
   AND mk.movie_id = cc.movie_id
-  AND cn.id = mc.company_id AND it.id = mi.info_type_id
-  AND n.id = ci.person_id AND rt.id = ci.role_id
+  AND cn.id = mc.company_id 
+  AND it.id = mi.info_type_id
+  AND n.id = ci.person_id 
+  AND rt.id = ci.role_id
   AND n.id = an.person_id
   AND ci.person_id = an.person_id
   AND chn.id = ci.person_role_id
   AND n.id = pi.person_id
   AND ci.person_id = pi.person_id
-  AND it3.id = pi.info_type_id AND k.id = mk.keyword_id
-  AND cct1.id = cc.subject_id AND cct2.id = cc.status_id;
+  AND it3.id = pi.info_type_id 
+  AND k.id = mk.keyword_id
+  AND cct1.id = cc.subject_id 
+  AND cct2.id = cc.status_id;
 \end{lstlisting}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
 movie.with(complete_cast.with(subject.eq("cast")
                          .and(status.eq("complete+verified")))
-      .and(company.select(country).eq("[us]"))
-      .and(info.with(info_ty.eq("release dates")
-                 .and(info_info.rx("^Japan:.*200|^USA:.*200"))))
-      .and(keyword.eq("computer-animation"))
-      .and(production_year.between(2000, 2010)))
+           .and(company.select(country).eq("[us]"))
+           .and(info.with(info_ty.eq("release dates")
+                          .and(info_info.rx("^Japan:.*200|^USA:.*200"))))
+           .and(keyword.eq("computer-animation"))
+           .and(production_year.between(2000, 2010)))
    .select(cast.with(cast_note.is_in(["(voice)",
                                     "(voice) (uncredited)",
                                     "(voice: English version)"])
-                 .and(role.eq("actress")))
-             .select(character.eq("Queen")
-                 .and(person.with(gender.eq("f")
-                                 .and(alias)
-                                 .and(bio.select(personinfo_ty)
-                                         .eq("trivia")))
+                     .and(role.eq("actress")))
+           .select(character.eq("Queen")
+                   .and(person.with(gender.eq("f")
+                                    .and(alias)
+                                    .and(bio.select(personinfo_ty)
+                                            .eq("trivia")))
                            .select(person_name.rx("An"))))
       .and(title.eq("Shrek 2")))
    .fold_flat(None, |m, ((c, n), t)| Some(match m {
@@ -745,6 +841,212 @@ movie.with(complete_cast.with(subject.eq("cast")
 \Description{Side by side, the 17-table SQL formulation of JOB query 29a and the equivalent 18-line Prela query.}
 \end{figure*}
 
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=GoogleSQL]
+SELECT MIN(ci.person_role.name) AS voiced_char,
+       MIN(ci.person.name) AS voicing_actress,
+       MIN(t.title) AS voiced_animation
+FROM title AS t
+JOIN t.cast_info AS ci
+JOIN t.complete_cast AS cc
+JOIN t.movie_companies AS mc
+JOIN t.movie_info AS mi
+JOIN t.movie_keyword AS mk
+JOIN ci.person.aka_name
+JOIN ci.person.person_info AS pi
+WHERE cc.subject.kind = 'cast'
+  AND cc.status.kind = 'complete+verified'
+  AND ci.person_role.name = 'Queen'
+  AND ci.note IN ('(voice)', '(voice) (uncredited)',
+                  '(voice: English version)')
+  AND mc.company.country_code = '[us]'
+  AND mi.info_type.info = 'release dates'
+  AND pi.info_type.info = 'trivia'
+  AND mk.keyword.keyword = 'computer-animation'
+  AND mi.info IS NOT NULL
+  AND (mi.info LIKE 'Japan:%200%'
+       OR mi.info LIKE 'USA:%200%')
+  AND ci.person.gender = 'f'
+  AND ci.person.name LIKE '%An%'
+  AND ci.role.role = 'actress'
+  AND t.title = 'Shrek 2'
+  AND t.production_year BETWEEN 2000 AND 2010;
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=SaneQL]
+title.as(t)
+.filter(t.title = 'Shrek 2'
+        && t.production_year.between(2000, 2010))
+.join(complete_cast.as(cc), cc.movie_id = t.id)
+.join(comp_cast_type.filter(kind = 'cast').as(cct1),
+      cct1.id = cc.subject_id)
+.join(comp_cast_type.filter(kind = 'complete+verified')
+        .as(cct2), cct2.id = cc.status_id)
+.join(movie_companies.as(mc), mc.movie_id = t.id)
+.join(company_name.filter(country_code = '[us]').as(cn),
+      cn.id = mc.company_id)
+.join(movie_info.filter(info.like('Japan:%200%')
+                        || info.like('USA:%200%')).as(mi),
+      mi.movie_id = t.id)
+.join(info_type.filter(info = 'release dates').as(it),
+      it.id = mi.info_type_id)
+.join(movie_keyword.as(mk), mk.movie_id = t.id)
+.join(keyword.as(k).filter(k.keyword = 'computer-animation'),
+      k.id = mk.keyword_id)
+.join(cast_info.filter(note.in({'(voice)',
+        '(voice) (uncredited)', '(voice: English version)'}))
+        .as(ci), ci.movie_id = t.id)
+.join(role_type.filter(role = 'actress').as(rt),
+      rt.id = ci.role_id)
+.join(char_name.filter(name = 'Queen').as(chn),
+      chn.id = ci.person_role_id)
+.join(name.as(n).filter(n.gender = 'f'
+                        && n.name.like('%An%')),
+      n.id = ci.person_id)
+.join(aka_name.as(an), an.person_id = n.id)
+.join(person_info.as(pi), pi.person_id = n.id)
+.join(info_type.filter(info = 'trivia').as(it3),
+      it3.id = pi.info_type_id)
+.aggregate({voiced_char := min(chn.name),
+            voicing_actress := min(n.name),
+            voiced_animation := min(t.title)})
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 29a in GoogleSQL (left) and SaneQL (right)}
+\label{fig-job29a-googlesql-saneql}
+\Description{The JOB query 29a translated into GoogleSQL and SaneQL.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=PRQL]
+from t = title
+join cc = complete_cast (cc.movie_id == t.id)
+join cct1 = comp_cast_type (cct1.id == cc.subject_id)
+join cct2 = comp_cast_type (cct2.id == cc.status_id)
+join mc = movie_companies (mc.movie_id == t.id)
+join cn = company_name (cn.id == mc.company_id)
+join mi = movie_info (mi.movie_id == t.id)
+join it = info_type (it.id == mi.info_type_id)
+join mk = movie_keyword (mk.movie_id == t.id)
+join k = keyword (k.id == mk.keyword_id)
+join ci = cast_info (ci.movie_id == t.id)
+join rt = role_type (rt.id == ci.role_id)
+join chn = char_name (chn.id == ci.person_role_id)
+join n = name (n.id == ci.person_id)
+join an = aka_name (an.person_id == n.id)
+join pi = person_info (pi.person_id == n.id)
+join it3 = info_type (it3.id == pi.info_type_id)
+filter cct1.kind == "cast"
+filter cct2.kind == "complete+verified"
+filter chn.name == "Queen"
+filter (ci.note | in ["(voice)", "(voice) (uncredited)",
+                      "(voice: English version)"])
+filter cn.country_code == "[us]"
+filter it.info == "release dates"
+filter it3.info == "trivia"
+filter k.keyword == "computer-animation"
+filter mi.info ~= "^(Japan|USA):.*200"
+filter n.gender == "f"
+filter (n.name | text.contains "An")
+filter rt.role == "actress"
+filter t.title == "Shrek 2"
+filter (t.production_year | in 2000..2010)
+aggregate {
+  voiced_char = min chn.name,
+  voicing_actress = min n.name,
+  voiced_animation = min t.title,
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Rel]
+def voice {"(voice)"; "(voice) (uncredited)";
+           "(voice: English version)"}
+def movie(t) :
+  t_title(t, "Shrek 2")
+  and t_production_year[t] >= 2000
+  and t_production_year[t] <= 2010
+  and exists((cc) | cc_movie(cc, t)
+    and cct_kind[cc_subject[cc]] = "cast"
+    and cct_kind[cc_status[cc]] = "complete+verified")
+  and exists((mc) | mc_movie(mc, t)
+    and cn_country_code[mc_company[mc]] = "[us]")
+  and exists((mi) | mi_movie(mi, t)
+    and it_info[mi_info_type[mi]] = "release dates"
+    and (like_match("Japan:%200%", mi_info[mi])
+         or like_match("USA:%200%", mi_info[mi])))
+  and exists((mk) | mk_movie(mk, t)
+    and k_keyword[mk_keyword[mk]] = "computer-animation")
+def actress(n) :
+  n_gender(n, "f") and like_match("%An%", n_name[n])
+  and an_person(_, n)
+  and exists((pi) | pi_person(pi, n)
+    and it_info[pi_info_type[pi]] = "trivia")
+def Q(c, a, x) : exists((ci, t, n) |
+  ci_movie(ci, t) and movie(t) and t_title(t, x)
+  and ci_person(ci, n) and actress(n) and n_name(n, a)
+  and voice(ci_note[ci]) and rt_role[ci_role[ci]] = "actress"
+  and chn_name(ci_person_role[ci], c) and c = "Queen")
+def output {(min[(c) : Q(c, _...)],
+             min[(a) : Q(_, a, _)],
+             min[(x) : Q(_..., x)])}
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 29a in PRQL (left) and Rel (right)}
+\label{fig-job29a-prql-rel}
+\Description{The JOB query 29a translated into PRQL and Rel.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Gremlin]
+g.V().hasLabel('title')
+ .has('title', 'Shrek 2')
+ .has('production_year', gte(2000).and(lte(2010)))
+ .where(__.in('movie').hasLabel('complete_cast')
+   .where(out('subject').has('kind', 'cast'))
+   .out('status').has('kind', 'complete+verified'))
+ .where(__.in('movie').hasLabel('movie_companies')
+   .out('company').has('country_code', '[us]'))
+ .where(__.in('movie').hasLabel('movie_info')
+   .has('info', regex('^(Japan|USA):.*200'))
+   .out('info_type').has('info', 'release dates'))
+ .where(__.in('movie').hasLabel('movie_keyword')
+   .out('keyword').has('keyword', 'computer-animation'))
+ .as('t')
+ .in('movie').hasLabel('cast_info')
+ .has('note', within('(voice)', '(voice) (uncredited)',
+                     '(voice: English version)'))
+ .where(out('role').has('role', 'actress'))
+ .as('ci')
+ .out('person_role').has('name', 'Queen').as('chn')
+ .select('ci').out('person')
+ .has('gender', 'f').has('name', containing('An'))
+ .where(__.in('person').hasLabel('aka_name'))
+ .where(__.in('person').hasLabel('person_info')
+   .out('info_type').has('info', 'trivia'))
+ .as('n')
+ .select('chn', 'n', 't').by('name').by('name').by('title')
+ .fold()
+ .project('voiced_char', 'voicing_actress',
+          'voiced_animation')
+   .by(unfold().select('chn').min())
+   .by(unfold().select('n').min())
+   .by(unfold().select('t').min())
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 29a in Gremlin}
+\label{fig-job29a-gremlin}
+\Description{The JOB query 29a translated into Gremlin.}
+\end{figure*}
+
+\clearpage
 \begin{figure*}
 \footnotesize
 \begin{minipage}[t]{0.49\textwidth}
@@ -771,16 +1073,21 @@ WHERE cn1.country_code = '[us]'
   AND mi_idx2.info < '3.0'
   AND t2.production_year BETWEEN 2005 AND 2008
   AND lt.id = ml.link_type_id
-  AND t1.id = ml.movie_id AND t2.id = ml.linked_movie_id
+  AND t1.id = ml.movie_id 
+  AND t2.id = ml.linked_movie_id
   AND it1.id = mi_idx1.info_type_id
-  AND t1.id = mi_idx1.movie_id AND kt1.id = t1.kind_id
-  AND cn1.id = mc1.company_id AND t1.id = mc1.movie_id
+  AND t1.id = mi_idx1.movie_id 
+  AND kt1.id = t1.kind_id
+  AND cn1.id = mc1.company_id 
+  AND t1.id = mc1.movie_id
   AND ml.movie_id = mi_idx1.movie_id
   AND ml.movie_id = mc1.movie_id
   AND mi_idx1.movie_id = mc1.movie_id
   AND it2.id = mi_idx2.info_type_id
-  AND t2.id = mi_idx2.movie_id AND kt2.id = t2.kind_id
-  AND cn2.id = mc2.company_id AND t2.id = mc2.movie_id
+  AND t2.id = mi_idx2.movie_id 
+  AND kt2.id = t2.kind_id
+  AND cn2.id = mc2.company_id 
+  AND t2.id = mc2.movie_id
   AND ml.linked_movie_id = mi_idx2.movie_id
   AND ml.linked_movie_id = mc2.movie_id
   AND mi_idx2.movie_id = mc2.movie_id;
@@ -818,6 +1125,183 @@ movie.with(kind.eq("tv series"))
 \begin{figure*}
 \footnotesize
 \begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=GoogleSQL]
+SELECT MIN(mc1.company.name) AS first_company,
+       MIN(mc2.company.name) AS second_company,
+       MIN(mi1.info) AS first_rating,
+       MIN(mi2.info) AS second_rating,
+       MIN(ml.movie.title) AS first_movie,
+       MIN(ml.linked_movie.title) AS second_movie
+FROM movie_link AS ml
+JOIN ml.movie.movie_companies AS mc1
+JOIN ml.movie.movie_info_idx AS mi1
+JOIN ml.linked_movie.movie_companies AS mc2
+JOIN ml.linked_movie.movie_info_idx AS mi2
+WHERE mc1.company.country_code = '[us]'
+  AND mi1.info_type.info = 'rating'
+  AND mi2.info_type.info = 'rating'
+  AND ml.movie.kind.kind IN ('tv series')
+  AND ml.linked_movie.kind.kind IN ('tv series')
+  AND ml.link_type.link IN ('sequel', 'follows',
+                            'followed by')
+  AND mi2.info < '3.0'
+  AND ml.linked_movie.production_year
+        BETWEEN 2005 AND 2008;
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=SaneQL]
+let tv := title.join(kind_type.filter(kind = 'tv series'),
+                     kind_type.id = title.kind_id,
+                     type := leftsemi),
+let rating := movie_info_idx.join(
+                info_type.filter(info = 'rating'),
+                info_type.id = movie_info_idx.info_type_id,
+                type := leftsemi),
+let company := movie_companies
+  .join(company_name, company_name.id = company_id)
+  .project({movie_id, name, country_code}),
+movie_link
+.join(link_type.filter(link.in({'sequel', 'follows',
+                                'followed by'})),
+      link_type.id = link_type_id, type := leftsemi)
+.join(tv.as(t1), t1.id = movie_id)
+.join(tv.filter(production_year.between(2005, 2008))
+        .as(t2), t2.id = linked_movie_id)
+.join(company.filter(country_code = '[us]').as(cn1),
+      cn1.movie_id = t1.id)
+.join(company.as(cn2), cn2.movie_id = t2.id)
+.join(rating.as(mi1), mi1.movie_id = t1.id)
+.join(rating.filter(info < '3.0').as(mi2),
+      mi2.movie_id = t2.id)
+.aggregate({first_company := min(cn1.name),
+            second_company := min(cn2.name),
+            first_rating := min(mi1.info),
+            second_rating := min(mi2.info),
+            first_movie := min(t1.title),
+            second_movie := min(t2.title)})
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 33a in GoogleSQL (left) and SaneQL (right)}
+\label{fig-job33a-googlesql-saneql}
+\Description{The JOB query 33a translated into GoogleSQL and SaneQL.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=PRQL]
+from ml = movie_link
+join lt = link_type (lt.id == ml.link_type_id)
+join t1 = title (t1.id == ml.movie_id)
+join t2 = title (t2.id == ml.linked_movie_id)
+join kt1 = kind_type (kt1.id == t1.kind_id)
+join kt2 = kind_type (kt2.id == t2.kind_id)
+join mc1 = movie_companies (mc1.movie_id == t1.id)
+join cn1 = company_name (cn1.id == mc1.company_id)
+join mc2 = movie_companies (mc2.movie_id == t2.id)
+join cn2 = company_name (cn2.id == mc2.company_id)
+join mi1 = movie_info_idx (mi1.movie_id == t1.id)
+join it1 = info_type (it1.id == mi1.info_type_id)
+join mi2 = movie_info_idx (mi2.movie_id == t2.id)
+join it2 = info_type (it2.id == mi2.info_type_id)
+filter cn1.country_code == "[us]"
+filter it1.info == "rating" && it2.info == "rating"
+filter kt1.kind == "tv series"
+filter kt2.kind == "tv series"
+filter (lt.link | in ["sequel", "follows",
+                      "followed by"])
+filter mi2.info < "3.0"
+filter (t2.production_year | in 2005..2008)
+aggregate {
+  first_company = min cn1.name,
+  second_company = min cn2.name,
+  first_rating = min mi1.info,
+  second_rating = min mi2.info,
+  first_movie = min t1.title,
+  second_movie = min t2.title,
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Rel]
+def link_kind {"sequel"; "follows"; "followed by"}
+def tv(t) : kt_kind[t_kind[t]] = "tv series"
+def linked(t1, t2) : exists((ml) |
+  ml_movie(ml, t1) and ml_linked_movie(ml, t2)
+  and link_kind(lt_link[ml_link_type[ml]]))
+def company(t, cn) : exists((mc) |
+  mc_movie(mc, t) and mc_company(mc, cn))
+def rating(t, r) : exists((mi) | mi_idx_movie(mi, t)
+  and it_info[mi_idx_info_type[mi]] = "rating"
+  and mi_idx_info(mi, r))
+def Q(c1, c2, r1, r2, x1, x2) : exists((t1, t2, cn1, cn2) |
+  tv(t1) and tv(t2) and linked(t1, t2)
+  and t_production_year[t2] >= 2005
+  and t_production_year[t2] <= 2008
+  and company(t1, cn1) and cn_country_code(cn1, "[us]")
+  and cn_name(cn1, c1)
+  and company(t2, cn2) and cn_name(cn2, c2)
+  and rating(t1, r1) and rating(t2, r2) and r2 < "3.0"
+  and t_title(t1, x1) and t_title(t2, x2))
+def output {(min[(v) : Q(v, _...)],
+             min[(v) : Q(_, v, _...)],
+             min[(v) : Q(_, _, v, _...)],
+             min[(v) : Q(_..., v, _, _)],
+             min[(v) : Q(_..., v, _)],
+             min[(v) : Q(_..., v)])}
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 33a in PRQL (left) and Rel (right)}
+\label{fig-job33a-prql-rel}
+\Description{The JOB query 33a translated into PRQL and Rel.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Gremlin]
+g.V().hasLabel('title').as('t1')
+ .where(out('kind').has('kind', 'tv series'))
+ .in('movie').hasLabel('movie_link')
+ .where(out('link_type').has('link',
+          within('sequel', 'follows', 'followed by')))
+ .out('linked_movie').as('t2')
+ .has('production_year', gte(2005).and(lte(2008)))
+ .where(out('kind').has('kind', 'tv series'))
+ .select('t1').in('movie').hasLabel('movie_companies')
+ .out('company').has('country_code', '[us]').as('cn1')
+ .select('t1').in('movie').hasLabel('movie_info_idx')
+ .where(out('info_type').has('info', 'rating')).as('mi1')
+ .select('t2').in('movie').hasLabel('movie_companies')
+ .out('company').as('cn2')
+ .select('t2').in('movie').hasLabel('movie_info_idx')
+ .has('info', lt('3.0'))
+ .where(out('info_type').has('info', 'rating')).as('mi2')
+ .select('cn1', 'cn2', 'mi1', 'mi2', 't1', 't2')
+   .by('name').by('name').by('info').by('info')
+   .by('title').by('title')
+ .fold()
+ .project('first_company', 'second_company',
+          'first_rating', 'second_rating',
+          'first_movie', 'second_movie')
+   .by(unfold().select('cn1').min())
+   .by(unfold().select('cn2').min())
+   .by(unfold().select('mi1').min())
+   .by(unfold().select('mi2').min())
+   .by(unfold().select('t1').min())
+   .by(unfold().select('t2').min())
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 33a in Gremlin}
+\label{fig-job33a-gremlin}
+\Description{The JOB query 33a translated into Gremlin.}
+\end{figure*}
+
+\clearpage
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
 \begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
 SELECT MIN(mi.info) AS movie_budget,
        MIN(mi_idx.info) AS movie_votes,
@@ -841,8 +1325,10 @@ WHERE cct1.kind = 'cast'
   AND mi.info IN ('Horror', 'Action', 'Sci-Fi',
                   'Thriller', 'Crime', 'War')
   AND n.gender = 'm'
-  AND t.id = mi.movie_id AND t.id = mi_idx.movie_id
-  AND t.id = ci.movie_id AND t.id = mk.movie_id
+  AND t.id = mi.movie_id 
+  AND t.id = mi_idx.movie_id
+  AND t.id = ci.movie_id 
+  AND t.id = mk.movie_id
   AND t.id = cc.movie_id
   AND ci.movie_id = mi.movie_id
   AND ci.movie_id = mi_idx.movie_id
@@ -858,7 +1344,8 @@ WHERE cct1.kind = 'cast'
   AND it1.id = mi.info_type_id
   AND it2.id = mi_idx.info_type_id
   AND k.id = mk.keyword_id
-  AND cct1.id = cc.subject_id AND cct2.id = cc.status_id;
+  AND cct1.id = cc.subject_id 
+  AND cct2.id = cc.status_id;
 \end{lstlisting}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\textwidth}
@@ -891,6 +1378,185 @@ movie.with(complete_cast.with(subject.eq("cast")
 \Description{Side by side, the 12-table SQL formulation of JOB query 30c and the equivalent Prela query.}
 \end{figure*}
 
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=GoogleSQL]
+SELECT MIN(mi.info) AS movie_budget,
+       MIN(mi_idx.info) AS movie_votes,
+       MIN(ci.person.name) AS writer,
+       MIN(t.title) AS complete_violent_movie
+FROM title AS t
+JOIN t.complete_cast AS cc
+JOIN t.cast_info AS ci
+JOIN t.movie_info AS mi
+JOIN t.movie_info_idx AS mi_idx
+JOIN t.movie_keyword AS mk
+WHERE cc.subject.kind = 'cast'
+  AND cc.status.kind = 'complete+verified'
+  AND ci.note IN ('(writer)', '(head writer)',
+                  '(written by)', '(story)',
+                  '(story editor)')
+  AND mi.info_type.info = 'genres'
+  AND mi_idx.info_type.info = 'votes'
+  AND mk.keyword.keyword IN ('murder', 'violence',
+        'blood', 'gore', 'death', 'female-nudity',
+        'hospital')
+  AND mi.info IN ('Horror', 'Action', 'Sci-Fi',
+                  'Thriller', 'Crime', 'War')
+  AND ci.person.gender = 'm';
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=SaneQL]
+title.as(t)
+.join(complete_cast.as(cc), cc.movie_id = t.id)
+.join(comp_cast_type.filter(kind = 'cast').as(cct1),
+      cct1.id = cc.subject_id)
+.join(comp_cast_type.filter(kind = 'complete+verified')
+        .as(cct2), cct2.id = cc.status_id)
+.join(movie_keyword.as(mk), mk.movie_id = t.id)
+.join(keyword.as(k).filter(k.keyword.in({'murder',
+        'violence', 'blood', 'gore', 'death',
+        'female-nudity', 'hospital'})),
+      k.id = mk.keyword_id)
+.join(movie_info.filter(info.in({'Horror', 'Action',
+        'Sci-Fi', 'Thriller', 'Crime', 'War'})).as(mi),
+      mi.movie_id = t.id)
+.join(info_type.filter(info = 'genres').as(it1),
+      it1.id = mi.info_type_id)
+.join(movie_info_idx.as(mi_idx), mi_idx.movie_id = t.id)
+.join(info_type.filter(info = 'votes').as(it2),
+      it2.id = mi_idx.info_type_id)
+.join(cast_info.filter(note.in({'(writer)',
+        '(head writer)', '(written by)', '(story)',
+        '(story editor)'})).as(ci), ci.movie_id = t.id)
+.join(name.as(n).filter(n.gender = 'm'),
+      n.id = ci.person_id)
+.aggregate({movie_budget := min(mi.info),
+            movie_votes := min(mi_idx.info),
+            writer := min(n.name),
+            complete_violent_movie := min(t.title)})
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 30c in GoogleSQL (left) and SaneQL (right)}
+\label{fig-job30c-googlesql-saneql}
+\Description{The JOB query 30c translated into GoogleSQL and SaneQL.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=PRQL]
+from t = title
+join cc = complete_cast (cc.movie_id == t.id)
+join cct1 = comp_cast_type (cct1.id == cc.subject_id)
+join cct2 = comp_cast_type (cct2.id == cc.status_id)
+join mk = movie_keyword (mk.movie_id == t.id)
+join k = keyword (k.id == mk.keyword_id)
+join mi = movie_info (mi.movie_id == t.id)
+join it1 = info_type (it1.id == mi.info_type_id)
+join mi_idx = movie_info_idx (mi_idx.movie_id == t.id)
+join it2 = info_type (it2.id == mi_idx.info_type_id)
+join ci = cast_info (ci.movie_id == t.id)
+join n = name (n.id == ci.person_id)
+filter cct1.kind == "cast"
+filter cct2.kind == "complete+verified"
+filter (ci.note | in ["(writer)", "(head writer)",
+                      "(written by)", "(story)",
+                      "(story editor)"])
+filter it1.info == "genres"
+filter it2.info == "votes"
+filter (k.keyword | in ["murder", "violence", "blood",
+                        "gore", "death", "female-nudity",
+                        "hospital"])
+filter (mi.info | in ["Horror", "Action", "Sci-Fi",
+                      "Thriller", "Crime", "War"])
+filter n.gender == "m"
+aggregate {
+  movie_budget = min mi.info,
+  movie_votes = min mi_idx.info,
+  writer = min n.name,
+  complete_violent_movie = min t.title,
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Rel]
+def genre {"Horror"; "Action"; "Sci-Fi"; "Thriller";
+           "Crime"; "War"}
+def violent {"murder"; "violence"; "blood"; "gore";
+             "death"; "female-nudity"; "hospital"}
+def writer {"(writer)"; "(head writer)"; "(written by)";
+            "(story)"; "(story editor)"}
+def complete(t) : exists((cc) | cc_movie(cc, t)
+  and cct_kind[cc_subject[cc]] = "cast"
+  and cct_kind[cc_status[cc]] = "complete+verified")
+def info(t, ty, v) : exists((mi) | mi_movie(mi, t)
+  and it_info[mi_info_type[mi]] = ty and mi_info(mi, v))
+def idx(t, ty, v) : exists((mi) | mi_idx_movie(mi, t)
+  and it_info[mi_idx_info_type[mi]] = ty
+  and mi_idx_info(mi, v))
+def Q(g, v, w, x) : exists((t, ci) |
+  complete(t)
+  and exists((mk) | mk_movie(mk, t)
+                    and violent(k_keyword[mk_keyword[mk]]))
+  and info(t, "genres", g) and genre(g)
+  and idx(t, "votes", v)
+  and ci_movie(ci, t) and writer(ci_note[ci])
+  and n_gender[ci_person[ci]] = "m"
+  and n_name(ci_person[ci], w)
+  and t_title(t, x))
+def output {(min[(g) : Q(g, _...)],
+             min[(v) : Q(_, v, _, _)],
+             min[(w) : Q(_, _, w, _)],
+             min[(x) : Q(_..., x)])}
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 30c in PRQL (left) and Rel (right)}
+\label{fig-job30c-prql-rel}
+\Description{The JOB query 30c translated into PRQL and Rel.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Gremlin]
+g.V().hasLabel('title').as('t')
+ .where(__.in('movie').hasLabel('complete_cast')
+   .where(out('subject').has('kind', 'cast'))
+   .out('status').has('kind', 'complete+verified'))
+ .where(__.in('movie').hasLabel('movie_keyword')
+   .out('keyword').has('keyword',
+      within('murder', 'violence', 'blood', 'gore',
+             'death', 'female-nudity', 'hospital')))
+ .in('movie').hasLabel('movie_info')
+ .has('info', within('Horror', 'Action', 'Sci-Fi',
+                     'Thriller', 'Crime', 'War'))
+ .where(out('info_type').has('info', 'genres')).as('mi')
+ .select('t').in('movie').hasLabel('movie_info_idx')
+ .where(out('info_type').has('info', 'votes')).as('mi_idx')
+ .select('t').in('movie').hasLabel('cast_info')
+ .has('note', within('(writer)', '(head writer)',
+          '(written by)', '(story)', '(story editor)'))
+ .out('person').has('gender', 'm').as('n')
+ .select('mi', 'mi_idx', 'n', 't')
+   .by('info').by('info').by('name').by('title')
+ .fold()
+ .project('movie_budget', 'movie_votes', 'writer',
+          'complete_violent_movie')
+   .by(unfold().select('mi').min())
+   .by(unfold().select('mi_idx').min())
+   .by(unfold().select('n').min())
+   .by(unfold().select('t').min())
+\end{lstlisting}
+\end{minipage}
+\caption{JOB query 30c in Gremlin}
+\label{fig-job30c-gremlin}
+\Description{The JOB query 30c translated into Gremlin.}
+\end{figure*}
+
+\clearpage
 \begin{figure*}
 \footnotesize
 \begin{minipage}[t]{0.49\textwidth}
@@ -949,6 +1615,142 @@ rows.sort_by_key(|&(y, _)| y);
 \begin{figure*}
 \footnotesize
 \begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=GoogleSQL]
+SELECT EXTRACT(YEAR FROM l.`order`.o_orderdate)
+         AS o_year,
+       SUM(CASE WHEN l.supplier.nation.n_name = 'BRAZIL'
+                THEN l_extendedprice * (1 - l_discount)
+                ELSE 0 END)
+         / SUM(l_extendedprice * (1 - l_discount))
+         AS mkt_share
+FROM lineitem AS l
+WHERE l.part.p_type = 'ECONOMY ANODIZED STEEL'
+  AND l.`order`.customer.nation.region.r_name
+        = 'AMERICA'
+  AND l.`order`.o_orderdate
+        BETWEEN DATE '1995-01-01'
+            AND DATE '1996-12-31'
+GROUP BY o_year
+ORDER BY o_year
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=SaneQL]
+lineitem
+.join(part.filter(p_type = 'ECONOMY ANODIZED STEEL'),
+      p_partkey = l_partkey)
+.join(supplier, s_suppkey = l_suppkey)
+.join(orders.filter(o_orderdate.between(
+        '1995-01-01'::date, '1996-12-31'::date)),
+      o_orderkey = l_orderkey)
+.join(customer, c_custkey = o_custkey)
+.join(nation.as(n1), n1.n_nationkey = c_nationkey)
+.join(region.filter(r_name = 'AMERICA'),
+      r_regionkey = n1.n_regionkey)
+.join(nation.as(n2), n2.n_nationkey = s_nationkey)
+.map({o_year := o_orderdate.extract(year),
+      volume := l_extendedprice * (1 - l_discount),
+      nation := n2.n_name})
+.group({o_year},
+       {mkt_share := sum(case({nation = 'BRAZIL' => volume},
+                              else := 0))
+                     / sum(volume)})
+.order({o_year})
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 8 in GoogleSQL (left) and SaneQL (right)}
+\label{fig-tpch8-googlesql-saneql}
+\Description{The TPC-H query 8 translated into GoogleSQL and SaneQL.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=PRQL]
+from l = lineitem
+join p = part (p.p_partkey == l.l_partkey)
+join s = supplier (s.s_suppkey == l.l_suppkey)
+join o = orders (o.o_orderkey == l.l_orderkey)
+join c = customer (c.c_custkey == o.o_custkey)
+join n1 = nation (n1.n_nationkey == c.c_nationkey)
+join r = region (r.r_regionkey == n1.n_regionkey)
+join n2 = nation (n2.n_nationkey == s.s_nationkey)
+filter r.r_name == "AMERICA"
+filter (o.o_orderdate | in @1995-01-01..@1996-12-31)
+filter p.p_type == "ECONOMY ANODIZED STEEL"
+derive {
+  o_year = s"EXTRACT(YEAR FROM {o.o_orderdate})",
+  volume = l.l_extendedprice * (1 - l.l_discount),
+}
+group {o_year} (
+  aggregate {
+    brazil = sum (case [n2.n_name == "BRAZIL" => volume,
+                        true => 0]),
+    total = sum volume,
+  }
+)
+select {o_year, mkt_share = brazil / total}
+sort {o_year}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Rel]
+def line(y, l, nm) :
+  p_type[l_part[l]] = "ECONOMY ANODIZED STEEL"
+  and r_name[n_region[c_nation[o_cust[l_order[l]]]]]
+        = "AMERICA"
+  and y = date_year[o_orderdate[l_order[l]]]
+  and (y = 1995 or y = 1996)
+  and nm = n_name[s_nation[l_supp[l]]]
+def volume[l] : l_extendedprice[l] * (1 - l_discount[l])
+def year(y) : line(y, _, _)
+def output[y in year] :
+  (sum[[l] : volume[l] where line(y, l, "BRAZIL")] <++ 0)
+  / sum[[l] : volume[l] where line(y, l, _)]
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 8 in PRQL (left) and Rel (right)}
+\label{fig-tpch8-prql-rel}
+\Description{The TPC-H query 8 translated into PRQL and Rel.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Gremlin]
+g.V().hasLabel('lineitem')
+ .where(out('l_part')
+   .has('p_type', 'ECONOMY ANODIZED STEEL'))
+ .where(out('l_order')
+   .has('o_orderdate',
+        gte('1995-01-01').and(lte('1996-12-31')))
+   .out('o_cust').out('c_nation').out('n_region')
+   .has('r_name', 'AMERICA'))
+ .as('p', 'd')
+ .project('year', 'volume', 'nation')
+   .by(out('l_order').values('o_orderdate')
+         .substring(0, 4))
+   .by(math('p * (1 - d)')
+         .by('l_extendedprice').by('l_discount'))
+   .by(out('l_supp').out('s_nation').values('n_name'))
+ .group().by(select('year'))
+   .by(fold().project('brazil', 'total')
+     .by(unfold().choose(select('nation').is('BRAZIL'),
+           select('volume'), constant(0)).sum())
+     .by(unfold().select('volume').sum())
+     .math('brazil / total'))
+ .unfold().order().by(keys)
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 8 in Gremlin}
+\label{fig-tpch8-gremlin}
+\Description{The TPC-H query 8 translated into Gremlin.}
+\end{figure*}
+
+\clearpage
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
 \begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
 SELECT c_name, c_custkey, o_orderkey,
        o_orderdate, o_totalprice, sum(l_quantity)
@@ -984,6 +1786,92 @@ rows.truncate(100);
 \caption{TPC-H query 18 in SQL (left) and Prela (right)}
 \label{fig-tpch18}
 \Description{Side by side, the SQL formulation of TPC-H query 18 with an IN subquery, and the equivalent seven-line Prela query.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=GoogleSQL]
+SELECT o.customer.c_name, o.customer.c_custkey,
+       o_orderkey, o_orderdate, o_totalprice,
+       SUM(UNNEST(o.lineitems.l_quantity)) AS sum_qty
+FROM orders AS o
+GROUP BY 1, 2, 3, 4, 5
+HAVING sum_qty > 300
+ORDER BY o_totalprice DESC, o_orderdate
+LIMIT 100
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=SaneQL]
+lineitem
+.group({l_orderkey}, {sum_qty := sum(l_quantity)})
+.filter(sum_qty > 300)
+.join(orders, o_orderkey = l_orderkey)
+.join(customer, c_custkey = o_custkey)
+.project({c_name, c_custkey, o_orderkey, o_orderdate,
+          o_totalprice, sum_qty})
+.order({o_totalprice.desc(), o_orderdate}, limit := 100)
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 18 in GoogleSQL (left) and SaneQL (right)}
+\label{fig-tpch18-googlesql-saneql}
+\Description{The TPC-H query 18 translated into GoogleSQL and SaneQL.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=PRQL]
+from lineitem
+group {l_orderkey} (
+  aggregate {sum_qty = sum l_quantity}
+)
+filter sum_qty > 300
+join o = orders (o.o_orderkey == l_orderkey)
+join c = customer (c.c_custkey == o.o_custkey)
+select {c.c_name, c.c_custkey, o.o_orderkey,
+        o.o_orderdate, o.o_totalprice, sum_qty}
+sort {-o_totalprice, o_orderdate}
+take 100
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Rel]
+def qty[o] : sum[[l] : l_quantity[l] where l_order(l, o)]
+def output(nm, c, o, d, p, q) :
+  qty(o, q) and q > 300
+  and o_cust(o, c) and c_name(c, nm)
+  and o_orderdate(o, d) and o_totalprice(o, p)
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 18 in PRQL (left) and Rel (right)}
+\label{fig-tpch18-prql-rel}
+\Description{The TPC-H query 18 translated into PRQL and Rel.}
+\end{figure*}
+
+\begin{figure*}
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[style=ext,language=Gremlin]
+g.V().hasLabel('orders')
+ .where(__.in('l_order').values('l_quantity')
+          .sum().is(gt(300)))
+ .project('c_name', 'c_custkey', 'o_orderkey',
+          'o_orderdate', 'o_totalprice', 'sum_qty')
+   .by(out('o_cust').values('c_name'))
+   .by(out('o_cust').values('c_custkey'))
+   .by('o_orderkey').by('o_orderdate')
+   .by('o_totalprice')
+   .by(__.in('l_order').values('l_quantity').sum())
+ .order().by(select('o_totalprice'), desc)
+         .by(select('o_orderdate'))
+ .limit(100)
+\end{lstlisting}
+\end{minipage}
+\caption{TPC-H query 18 in Gremlin}
+\label{fig-tpch18-gremlin}
+\Description{The TPC-H query 18 translated into Gremlin.}
 \end{figure*}
 
 \end{document}
