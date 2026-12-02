@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.22)  2 DEC 2026 13:22
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.22)  2 DEC 2026 13:32
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -6,12 +6,8 @@ entering extended mode
 (./prela.tex
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
-(./cidr-2027.cls
-
-LaTeX Warning: You have requested document class `cidr-2027',
-               but the document class provides `acmart'.
-
-Document Class: acmart 2021/05/01 v1.78 Typesetting articles for the Associatio
+(/usr/local/texlive/2026/texmf-dist/tex/latex/acmart/acmart.cls
+Document Class: acmart 2025/08/27 v2.16 Typesetting articles for the Associatio
 n for Computing Machinery
 (/usr/local/texlive/2026/texmf-dist/tex/latex/xkeyval/xkeyval.sty
 Package: xkeyval 2025/11/04 v2.10 package option processing (HA)
@@ -36,19 +32,20 @@ Package: xstring 2023/08/22 v1.86 String manipulations (CT)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/iftex/iftex.sty
 Package: iftex 2024/12/12 v1.0g TeX engine tests
 )
-Package acmart Info: Not using screen mode on input line 73.
-Package acmart Info: Using breaking urls on hyphens on input line 81.
-Package acmart Info: Requiring acmthm on input line 89.
-Package acmart Info: Not using review mode on input line 98.
-Package acmart Info: Not using authorversion mode on input line 106.
-Package acmart Info: Not using nonacm mode on input line 118.
-Package acmart Info: Explicitly selecting natbib mode on input line 134.
-Package acmart Info: Not using anonymous mode on input line 142.
-Package acmart Info: Not using timestamp mode on input line 150.
-Package acmart Info: Not using authordraft mode on input line 160.
-Package acmart Info: Using screen mode on input line 169.
-Class acmart Info: Using format sigconf, number 4 on input line 169.
-Class acmart Info: Using fontsize 9pt on input line 253.
+Package acmart Info: Not using screen mode on input line 77.
+Package acmart Info: Using breaking urls on hyphens on input line 85.
+Package acmart Info: Requiring acmthm on input line 93.
+Package acmart Info: Not using review mode on input line 102.
+Package acmart Info: Not using authorversion mode on input line 110.
+Package acmart Info: Not using nonacm mode on input line 122.
+Package acmart Info: Explicitly selecting natbib mode on input line 138.
+Package acmart Info: Not using anonymous mode on input line 146.
+Package acmart Info: Not using timestamp mode on input line 154.
+Package acmart Info: Not using authordraft mode on input line 164.
+Package acmart Info: Using nonacm mode on input line 179.
+Package acmart Info: Using screen mode on input line 179.
+Class acmart Info: Using format sigconf, number 4 on input line 179.
+Class acmart Info: Using fontsize 9pt on input line 281.
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/amscls/amsart.cls
 Document Class: amsart 2020/05/29 v2.20.6
@@ -161,7 +158,7 @@ LaTeX Font Info:    Overwriting math alphabet `\mathfrak' in version `bold'
 \thm@headsep=\skip58
 \dth@everypar=\toks30
 )
-LaTeX Info: Redefining \markboth on input line 255.
+LaTeX Info: Redefining \markboth on input line 283.
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/microtype/microtype.sty
 Package: microtype 2026/03/01 v3.2d Micro-typographical refinements (RS)
@@ -238,10 +235,8 @@ Package: environ 2014/05/04 v0.3 A new way to define environments
 (/usr/local/texlive/2026/texmf-dist/tex/latex/trimspaces/trimspaces.sty
 Package: trimspaces 2009/09/17 v1.1 Trim spaces around a token list
 ))
-(/usr/local/texlive/2026/texmf-dist/tex/latex/textcase/textcase.sty
-Package: textcase 2025/02/16 v1.05 Text only upper/lower case changing (DPC)
-Package textcase Info: Defining Legacy names on input line 20.
-)
+\@ACM@acmcp@delta=\dimen174
+
 (/usr/local/texlive/2026/texmf-dist/tex/latex/natbib/natbib.sty
 Package: natbib 2010/09/13 8.31b (PWD, AO)
 \bibhang=\skip60
@@ -286,7 +281,7 @@ Package: kvoptions 2022-06-15 v3.15 Key value format for package options (HO)
 Package: stringenc 2019/11/29 v1.12 Convert strings between diff. encodings (HO
 )
 )
-\@linkdim=\dimen174
+\@linkdim=\dimen175
 \Hy@linkcounter=\count307
 \Hy@pagecounter=\count308
 
@@ -322,7 +317,7 @@ Package hyperref Info: Bookmarks ON on input line 4468.
 Package: url 2013/09/16  ver 3.4  Verb mode for urls, etc.
 )
 LaTeX Info: Redefining \url on input line 4807.
-\XeTeXLinkMargin=\dimen175
+\XeTeXLinkMargin=\dimen176
 
 (/usr/local/texlive/2026/texmf-dist/tex/generic/bitset/bitset.sty
 Package: bitset 2019/12/09 v1.3 Handle bit-vector datatype (HO)
@@ -332,8 +327,8 @@ Package: bigintcalc 2019/12/15 v1.5 Expandable calculations on big integers (HO
 )
 ))
 \Fld@menulength=\count311
-\Field@Width=\dimen176
-\Fld@charsize=\dimen177
+\Field@Width=\dimen177
+\Fld@charsize=\dimen178
 Package hyperref Info: Hyper figures OFF on input line 6084.
 Package hyperref Info: Link nesting OFF on input line 6089.
 Package hyperref Info: Hyper index ON on input line 6092.
@@ -379,8 +374,8 @@ Package graphics Info: Driver file: pdftex.def on input line 106.
 (/usr/local/texlive/2026/texmf-dist/tex/latex/graphics-def/pdftex.def
 File: pdftex.def 2025/09/29 v1.2d Graphics/color driver for pdftex
 ))
-\Gin@req@height=\dimen178
-\Gin@req@width=\dimen179
+\Gin@req@height=\dimen179
+\Gin@req@width=\dimen180
 )
 (/usr/local/texlive/2026/texmf-dist/tex/latex/xcolor/xcolor.sty
 Package: xcolor 2024/09/29 v3.02 LaTeX color extensions (UK)
@@ -410,14 +405,14 @@ Package: ifvtex 2019/10/25 v1.7 ifvtex legacy package. Use iftex instead.
 \Gm@cnth=\count317
 \Gm@cntv=\count318
 \c@Gm@tempcnt=\count319
-\Gm@bindingoffset=\dimen180
-\Gm@wd@mp=\dimen181
-\Gm@odd@mp=\dimen182
-\Gm@even@mp=\dimen183
-\Gm@layoutwidth=\dimen184
-\Gm@layoutheight=\dimen185
-\Gm@layouthoffset=\dimen186
-\Gm@layoutvoffset=\dimen187
+\Gm@bindingoffset=\dimen181
+\Gm@wd@mp=\dimen182
+\Gm@odd@mp=\dimen183
+\Gm@even@mp=\dimen184
+\Gm@layoutwidth=\dimen185
+\Gm@layoutheight=\dimen186
+\Gm@layouthoffset=\dimen187
+\Gm@layoutvoffset=\dimen188
 \Gm@dimlist=\toks33
 )
 (/usr/local/texlive/2026/texmf-dist/tex/latex/ncctools/manyfoot.sty
@@ -426,7 +421,7 @@ Package: manyfoot 2019/08/03 v1.11 Many Footnote Levels Package (NCC)
 (/usr/local/texlive/2026/texmf-dist/tex/latex/ncctools/nccfoots.sty
 Package: nccfoots 2005/02/03 v1.2 NCC Footnotes Package (NCC)
 )
-\MFL@columnwidth=\dimen188
+\MFL@columnwidth=\dimen189
 )
 \footinsauthorsaddresses=\insert251
 \c@footnoteauthorsaddresses=\count320
@@ -609,14 +604,14 @@ Package: caption 2023/08/05 v3.6o Customizing captions (AR)
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/caption/caption3.sty
 Package: caption3 2023/07/31 v2.4d caption3 kernel (AR)
-\caption@tempdima=\dimen189
-\captionmargin=\dimen190
-\caption@leftmargin=\dimen191
-\caption@rightmargin=\dimen192
-\caption@width=\dimen193
-\caption@indent=\dimen194
-\caption@parindent=\dimen195
-\caption@hangindent=\dimen196
+\caption@tempdima=\dimen190
+\captionmargin=\dimen191
+\caption@leftmargin=\dimen192
+\caption@rightmargin=\dimen193
+\caption@width=\dimen194
+\caption@indent=\dimen195
+\caption@parindent=\dimen196
+\caption@hangindent=\dimen197
 Package caption Info: AMS or SMF document class detected.
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/caption/caption-ams-smf.sto
@@ -637,18 +632,18 @@ Package: float 2001/11/08 v1.3d Float enhancements (AL)
 )
 \@float@every@sidebar=\toks39
 \c@sidebar=\count329
-\fulltextwidth=\dimen197
-\@ACM@labelwidth=\dimen198
+\fulltextwidth=\dimen198
+\@ACM@labelwidth=\dimen199
 \listisep=\skip63
 \num@authorgroups=\count330
 \num@authors=\count331
 \@ACM@badge@width=\skip64
 \@ACM@title@width=\skip65
 \@ACM@badge@skip=\skip66
-Class cidr-2027 Info: Printing CCS on input line 1500.
-Class cidr-2027 Info: Printing bibformat on input line 1500.
-Class cidr-2027 Info: Suppressing folios on input line 1507.
-Class cidr-2027 Info: Setting authorsperrow to 0 on input line 1510.
+Class acmart Info: Printing CCS on input line 1848.
+Class acmart Info: Printing bibformat on input line 1848.
+Class acmart Info: Suppressing folios on input line 1855.
+Class acmart Info: Setting authorsperrow to 0 on input line 1858.
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/comment/comment.sty
 \CommentStream=\write3
@@ -656,9 +651,10 @@ Class cidr-2027 Info: Setting authorsperrow to 0 on input line 1510.
 Excluding comment 'comment') Excluding comment 'CCSXML'
 \c@@concepts=\count332
 \mktitle@bx=\box59
-\@ACM@commabox=\box60
-\author@bx=\box61
-\author@bx@wd=\dimen199
+\@ACM@acmcpbox=\box60
+\@ACM@commabox=\box61
+\author@bx=\box62
+\author@bx@wd=\dimen256
 \author@bx@sep=\skip67
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/fancyhdr/fancyhdr.sty
@@ -680,13 +676,9 @@ Package: fancyhdr 2025/02/07 v5.2 Extensive control of page headers and footers
 \f@nch@widthR=\skip81
 \@temptokenb=\toks40
 )
-\@folio@wd=\dimen256
-\@folio@ht=\dimen257
-\@folio@voffset=\dimen258
-
 Special comment 'acks'
 LaTeX Font Info:    Trying to load font information for T1+LinuxLibertineT-TLF 
-on input line 2892.
+on input line 3652.
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/libertine/T1LinuxLibertineT-TLF.f
 d
@@ -694,7 +686,7 @@ File: T1LinuxLibertineT-TLF.fd 2017/03/20 (autoinst) Font definitions for T1/Li
 nuxLibertineT-TLF.
 )
 LaTeX Font Info:    Font shape `T1/LinuxLibertineT-TLF/m/n' will be
-(Font)              scaled to size 9.0pt on input line 2892.
+(Font)              scaled to size 9.0pt on input line 3652.
 ) (/usr/local/texlive/2026/texmf-dist/tex/latex/hyperxmp/hyperxmp.sty
 Package: hyperxmp 2024/03/17 v5.13 Store hyperref metadata in XMP format
 \hyxmp@aep@toks=\toks41
@@ -709,17 +701,17 @@ Package: ifdraft 2016/05/16 v1.4 Detect class options draft and final (HO)
 ))
 (/usr/local/texlive/2026/texmf-dist/tex/latex/listings/listings.sty
 \lst@mode=\count334
-\lst@gtempboxa=\box62
+\lst@gtempboxa=\box63
 \lst@token=\toks42
 \lst@length=\count335
-\lst@currlwidth=\dimen259
+\lst@currlwidth=\dimen257
 \lst@column=\count336
 \lst@pos=\count337
-\lst@lostspace=\dimen260
-\lst@width=\dimen261
+\lst@lostspace=\dimen258
+\lst@width=\dimen259
 \lst@newlines=\count338
 \lst@lineno=\count339
-\lst@maxwidth=\dimen262
+\lst@maxwidth=\dimen260
 
 (/usr/local/texlive/2026/texmf-dist/tex/latex/listings/lstpatch.sty
 File: lstpatch.sty 2025/11/14 1.11b (Carsten Heinz)
@@ -728,7 +720,7 @@ File: lstpatch.sty 2025/11/14 1.11b (Carsten Heinz)
 File: lstmisc.sty 2025/11/14 1.11b (Carsten Heinz)
 \c@lstnumber=\count340
 \lst@skipnumbers=\count341
-\lst@framebox=\box63
+\lst@framebox=\box64
 )
 (/usr/local/texlive/2026/texmf-dist/tex/latex/listings/listings.cfg
 File: listings.cfg 2025/11/14 1.11b listings configuration
@@ -754,8 +746,8 @@ Package: xifthen 2015/11/05 v1.4.0 Extended ifthen features
 Package: calc 2025/03/01 v4.3b Infix arithmetic (KKT,FJ)
 \calc@Acount=\count342
 \calc@Bcount=\count343
-\calc@Adimen=\dimen263
-\calc@Bdimen=\dimen264
+\calc@Adimen=\dimen261
+\calc@Bdimen=\dimen262
 \calc@Askip=\skip82
 \calc@Bskip=\skip83
 LaTeX Info: Redefining \setlength on input line 86.
@@ -769,11 +761,11 @@ LaTeX Info: Redefining \addtolength on input line 87.
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/utilities/pgfutil-common.te
 x
 \pgfutil@everybye=\toks43
-\pgfutil@tempdima=\dimen265
-\pgfutil@tempdimb=\dimen266
+\pgfutil@tempdima=\dimen263
+\pgfutil@tempdimb=\dimen264
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/utilities/pgfutil-latex.def
-\pgfutil@abb=\box64
+\pgfutil@abb=\box65
 ) (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/utilities/pgfrcs.code.tex
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/pgf.revision.tex)
 Package: pgfrcs 2025-08-29 v3.1.11a (3.1.11a)
@@ -792,16 +784,16 @@ Package: pgfsys 2025-08-29 v3.1.11a (3.1.11a)
 tered.code.tex
 \pgfkeys@tmptoks=\toks46
 ))
-\pgf@x=\dimen267
-\pgf@y=\dimen268
-\pgf@xa=\dimen269
-\pgf@ya=\dimen270
-\pgf@xb=\dimen271
-\pgf@yb=\dimen272
-\pgf@xc=\dimen273
-\pgf@yc=\dimen274
-\pgf@xd=\dimen275
-\pgf@yd=\dimen276
+\pgf@x=\dimen265
+\pgf@y=\dimen266
+\pgf@xa=\dimen267
+\pgf@ya=\dimen268
+\pgf@xb=\dimen269
+\pgf@yb=\dimen270
+\pgf@xc=\dimen271
+\pgf@yc=\dimen272
+\pgf@xd=\dimen273
+\pgf@yd=\dimen274
 \w@pgf@writea=\write4
 \r@pgf@reada=\read3
 \c@pgf@counta=\count345
@@ -841,9 +833,9 @@ Package: pgfcore 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/math/pgfmath.code.tex
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/math/pgfmathutil.code.tex)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/math/pgfmathparser.code.tex
-\pgfmath@dimen=\dimen277
+\pgfmath@dimen=\dimen275
 \pgfmath@count=\count352
-\pgfmath@box=\box65
+\pgfmath@box=\box66
 \pgfmath@toks=\toks50
 \pgfmath@stack@operand=\toks51
 \pgfmath@stack@operation=\toks52
@@ -873,52 +865,52 @@ erarithmetics.code.tex)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepoints.co
 de.tex
 File: pgfcorepoints.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@picminx=\dimen278
-\pgf@picmaxx=\dimen279
-\pgf@picminy=\dimen280
-\pgf@picmaxy=\dimen281
-\pgf@pathminx=\dimen282
-\pgf@pathmaxx=\dimen283
-\pgf@pathminy=\dimen284
-\pgf@pathmaxy=\dimen285
-\pgf@xx=\dimen286
-\pgf@xy=\dimen287
-\pgf@yx=\dimen288
-\pgf@yy=\dimen289
-\pgf@zx=\dimen290
-\pgf@zy=\dimen291
+\pgf@picminx=\dimen276
+\pgf@picmaxx=\dimen277
+\pgf@picminy=\dimen278
+\pgf@picmaxy=\dimen279
+\pgf@pathminx=\dimen280
+\pgf@pathmaxx=\dimen281
+\pgf@pathminy=\dimen282
+\pgf@pathmaxy=\dimen283
+\pgf@xx=\dimen284
+\pgf@xy=\dimen285
+\pgf@yx=\dimen286
+\pgf@yy=\dimen287
+\pgf@zx=\dimen288
+\pgf@zy=\dimen289
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepathconst
 ruct.code.tex
 File: pgfcorepathconstruct.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@path@lastx=\dimen292
-\pgf@path@lasty=\dimen293
+\pgf@path@lastx=\dimen290
+\pgf@path@lasty=\dimen291
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepathusage
 .code.tex
 File: pgfcorepathusage.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@shorten@end@additional=\dimen294
-\pgf@shorten@start@additional=\dimen295
+\pgf@shorten@end@additional=\dimen292
+\pgf@shorten@start@additional=\dimen293
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorescopes.co
 de.tex
 File: pgfcorescopes.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgfpic=\box66
-\pgf@hbox=\box67
-\pgf@layerbox@main=\box68
+\pgfpic=\box67
+\pgf@hbox=\box68
+\pgf@layerbox@main=\box69
 \pgf@picture@serial@count=\count354
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcoregraphicst
 ate.code.tex
 File: pgfcoregraphicstate.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgflinewidth=\dimen296
+\pgflinewidth=\dimen294
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcoretransform
 ations.code.tex
 File: pgfcoretransformations.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@pt@x=\dimen297
-\pgf@pt@y=\dimen298
-\pgf@pt@temp=\dimen299
+\pgf@pt@x=\dimen295
+\pgf@pt@y=\dimen296
+\pgf@pt@temp=\dimen297
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorequick.cod
 e.tex
@@ -935,12 +927,12 @@ File: pgfcorepathprocessing.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorearrows.co
 de.tex
 File: pgfcorearrows.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgfarrowsep=\dimen300
+\pgfarrowsep=\dimen298
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreshade.cod
 e.tex
 File: pgfcoreshade.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@max=\dimen301
+\pgf@max=\dimen299
 \pgf@sys@shading@range@num=\count355
 \pgf@shadingcount=\count356
 )
@@ -951,7 +943,7 @@ File: pgfcoreimage.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreexternal.
 code.tex
 File: pgfcoreexternal.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgfexternal@startupbox=\box69
+\pgfexternal@startupbox=\box70
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/basiclayer/pgfcorelayers.co
 de.tex
@@ -972,7 +964,7 @@ File: pgfcorerdf.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/modules/pgfmoduleshapes.cod
 e.tex
 File: pgfmoduleshapes.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgfnodeparttextbox=\box70
+\pgfnodeparttextbox=\box71
 )
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/modules/pgfmoduleplot.code.
 tex
@@ -981,8 +973,8 @@ File: pgfmoduleplot.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/latex/pgf/compatibility/pgfcomp-version
 -0-65.sty
 Package: pgfcomp-version-0-65 2025-08-29 v3.1.11a (3.1.11a)
-\pgf@nodesepstart=\dimen302
-\pgf@nodesepend=\dimen303
+\pgf@nodesepstart=\dimen300
+\pgf@nodesepend=\dimen301
 )
 (/usr/local/texlive/2026/texmf-dist/tex/latex/pgf/compatibility/pgfcomp-version
 -1-18.sty
@@ -995,8 +987,8 @@ Package: pgfcomp-version-1-18 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/math/pgfmath.code.tex))
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/utilities/pgffor.code.tex
 Package: pgffor 2025-08-29 v3.1.11a (3.1.11a)
-\pgffor@iter=\dimen304
-\pgffor@skip=\dimen305
+\pgffor@iter=\dimen302
+\pgffor@skip=\dimen303
 \pgffor@stack=\toks53
 \pgffor@toks=\toks54
 ))
@@ -1008,20 +1000,20 @@ Package: tikz 2025-08-29 v3.1.11a (3.1.11a)
 dlers.code.tex
 File: pgflibraryplothandlers.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 \pgf@plot@mark@count=\count357
-\pgfplotmarksize=\dimen306
+\pgfplotmarksize=\dimen304
 )
-\tikz@lastx=\dimen307
-\tikz@lasty=\dimen308
-\tikz@lastxsaved=\dimen309
-\tikz@lastysaved=\dimen310
-\tikz@lastmovetox=\dimen311
-\tikz@lastmovetoy=\dimen312
-\tikzleveldistance=\dimen313
-\tikzsiblingdistance=\dimen314
-\tikz@figbox=\box71
-\tikz@figbox@bg=\box72
-\tikz@tempbox=\box73
-\tikz@tempbox@bg=\box74
+\tikz@lastx=\dimen305
+\tikz@lasty=\dimen306
+\tikz@lastxsaved=\dimen307
+\tikz@lastysaved=\dimen308
+\tikz@lastmovetox=\dimen309
+\tikz@lastmovetoy=\dimen310
+\tikzleveldistance=\dimen311
+\tikzsiblingdistance=\dimen312
+\tikz@figbox=\box72
+\tikz@figbox@bg=\box73
+\tikz@tempbox=\box74
+\tikz@tempbox@bg=\box75
 \tikztreelevel=\count358
 \tikznumberofchildren=\count359
 \tikznumberofcurrentchild=\count360
@@ -1043,10 +1035,10 @@ File: tikzlibrarytopaths.code.tex 2025-08-29 v3.1.11a (3.1.11a)
 (/usr/local/texlive/2026/texmf-dist/tex/generic/pgf/libraries/pgflibraryarrows.
 meta.code.tex
 File: pgflibraryarrows.meta.code.tex 2025-08-29 v3.1.11a (3.1.11a)
-\pgfarrowinset=\dimen315
-\pgfarrowlength=\dimen316
-\pgfarrowwidth=\dimen317
-\pgfarrowlinewidth=\dimen318
+\pgfarrowinset=\dimen313
+\pgfarrowlength=\dimen314
+\pgfarrowwidth=\dimen315
+\pgfarrowlinewidth=\dimen316
 )
 Package hyperref Info: Option `colorlinks' set `true' on input line 120.
 Package hyperref Info: Option `pdfdisplaydoctitle' set `true' on input line 120
@@ -1099,7 +1091,7 @@ Package: filehook-2020 2022/10/25 v0.8b Hooks for input files
 )))
 (/usr/local/texlive/2026/texmf-dist/tex/latex/preprint/balance.sty
 Package: balance 1999/02/23 4.3 (PWD)
-\oldvsize=\dimen319
+\oldvsize=\dimen317
 )
 Include comment 'screenonly' Excluding comment 'printonly'
 Include comment 'anonsuppress' (./prela.aux)
@@ -1258,13 +1250,13 @@ Package hyperref Info: Link coloring ON on input line 120.
 (/usr/local/texlive/2026/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
 [Loading MPS to PDF converter (version 2006.09.02).]
 \scratchcounter=\count369
-\scratchdimen=\dimen320
-\scratchbox=\box75
+\scratchdimen=\dimen318
+\scratchbox=\box76
 \nofMPsegments=\count370
 \nofMParguments=\count371
 \everyMPshowfont=\toks55
 \MPscratchCnt=\count372
-\MPscratchDim=\dimen321
+\MPscratchDim=\dimen319
 \MPnumerator=\count373
 \makeMPintoPDFobject=\count374
 \everyMPtoPDFconversion=\toks56
@@ -1454,38 +1446,37 @@ LaTeX Font Info:    Font shape `T1/zi4/b/n' will be
 (Font)              scaled to size 9.0pt on input line 420.
  [3.3{/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/libertine/lbtn_oexx6f.
 enc}]
-Underfull \vbox (badness 3118) has occurred while \output is active []
-
-
 Underfull \hbox (badness 1831) in paragraph at lines 490--493
 []\T1/LinuxLibertineT-TLF/m/n/9 (+20) Another ex-ten-sion al-lows Prela to re-t
 urn \T1/LinuxLibertineT-TLF/m/it/9 (+20) nested \T1/LinuxLibertineT-TLF/m/n/9 (
 +20) out-puts:
  []
 
-[4.4]
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
- [5.5]
-<../../../rust/bench/job_scatter.pdf, id=282, 325.215pt x 325.215pt>
+[4.4] [5.5]
+<../../../rust/bench/job_scatter.pdf, id=284, 325.215pt x 325.215pt>
 File: ../../../rust/bench/job_scatter.pdf Graphic file (type pdf)
 <use ../../../rust/bench/job_scatter.pdf>
 Package pdftex.def Info: ../../../rust/bench/job_scatter.pdf  used on input lin
 e 653.
 (pdftex.def)             Requested size: 120.57375pt x 120.57082pt.
-<../../../rust/bench/tpch_scatter.pdf, id=283, 325.215pt x 325.215pt>
+<../../../rust/bench/tpch_scatter.pdf, id=285, 325.215pt x 325.215pt>
 File: ../../../rust/bench/tpch_scatter.pdf Graphic file (type pdf)
 <use ../../../rust/bench/tpch_scatter.pdf>
 Package pdftex.def Info: ../../../rust/bench/tpch_scatter.pdf  used on input li
 ne 654.
 (pdftex.def)             Requested size: 120.57375pt x 120.57082pt.
-
-(./prela.bbl
+ (./prela.bbl
 LaTeX Info: Redefining \tempurl on input line 149.
+
+Underfull \vbox (badness 1558) has occurred while \output is active []
+
  [6.6 <../../../rust/bench/job_scatter.pdf> <../../../rust/bench/tpch_scatter.p
 df>]
 LaTeX Info: Redefining \tempurl on input line 408.
 LaTeX Info: Redefining \tempurl on input line 462.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
 LaTeX Info: Redefining \tempurl on input line 529.
 LaTeX Info: Redefining \tempurl on input line 558.
 ) [7.7]
@@ -1496,12 +1487,6 @@ Overfull \hbox (14.35251pt too wide) in paragraph at lines 746--747
 
 LaTeX Font Info:    Font shape `TS1/zi4/m/n' will be
 (Font)              scaled to size 7.0pt on input line 784.
-
-Class cidr-2027 Warning: ACM keywords are mandatory for papers over two pages.
-
-
-Class cidr-2027 Warning: CCS concepts are mandatory for papers over two pages.
-
 [8.8] (/usr/local/texlive/2026/texmf-dist/tex/generic/stringenc/se-pdfdoc.def
 File: se-pdfdoc.def 2019/11/29 v1.12 stringenc: PDFDocEncoding
 )
@@ -1520,11 +1505,11 @@ Package rerunfilecheck Info: File `prela.out' has not changed.
 (rerunfilecheck)             Checksum: 2AC6BF161EA9D4CB7987D50FE97177BA;1977.
  ) 
 Here is how much of TeX's memory you used:
- 34942 strings out of 467525
- 628415 string characters out of 5418982
- 1395988 words of memory out of 5000000
- 62192 multiletter control sequences out of 15000+600000
- 798123 words of font info for 475 fonts, out of 8000000 for 9000
+ 34995 strings out of 467525
+ 629330 string characters out of 5418982
+ 1408756 words of memory out of 5000000
+ 62239 multiletter control sequences out of 15000+600000
+ 799138 words of font info for 481 fonts, out of 8000000 for 9000
  1302 hyphenation exceptions out of 8191
  90i,16n,131p,1002b,1818s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/local/texlive/2026/texmf-dist/fonts/type1/public/inconsolata/Inconsolat
@@ -1545,7 +1530,7 @@ onts/type1/public/newtx/txexs.pfb></usr/local/texlive/2026/texmf-dist/fonts/typ
 e1/public/newtx/txmiaX.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/publ
 ic/newtx/txsym.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/public/newtx
 /txsys.pfb>
-Output written on prela.pdf (9 pages, 615719 bytes).
+Output written on prela.pdf (9 pages, 616507 bytes).
 PDF statistics:
  749 PDF objects out of 1000 (max. 8388607)
  617 compressed objects within 7 object streams

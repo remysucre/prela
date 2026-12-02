@@ -1,13 +1,13 @@
 # Fdb version 4
-["bibtex prela"] 1796246481.90386 "prela.aux" "prela.bbl" "prela" 1796246550.09219 0
+["bibtex prela"] 1796247169.40461 "prela.aux" "prela.bbl" "prela" 1796247170.65449 0
   "../references.bib" 1796238825.95022 38973 67db173369625bf5390e85759fea2775 ""
   "./ACM-Reference-Format.bst" 1796235624.02021 94292 6c9c536013d461258ea4a4813fe90aa8 ""
-  "prela.aux" 1796246549.85994 10527 30f5985b8733109d028610aaa872bd8f "pdflatex"
+  "prela.aux" 1796247170.42638 10581 69c329069be374429469b0058a941a0a "pdflatex"
   (generated)
   "prela.bbl"
   "prela.blg"
   (rewritten before read)
-["pdflatex"] 1796246548.90236 "prela.tex" "prela.pdf" "prela" 1796246550.09229 0
+["pdflatex"] 1796247169.46745 "prela.tex" "prela.pdf" "prela" 1796247170.65458 0
   "../../../rust/bench/job_scatter.pdf" 1794419327.76142 16983 04d46fc510a61406f150af410d07762a ""
   "../../../rust/bench/tpch_scatter.pdf" 1794419201.79623 16031 cde84f095b5dc6fc6487a239f0245e3e ""
   "/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/inconsolata/i4-t1-4.enc" 1558214095 7693 0f2dce6d313c82989ec3a67fc24df2a0 ""
@@ -179,6 +179,7 @@
   "/usr/local/texlive/2026/texmf-dist/tex/generic/xkeyval/xkvutils.tex" 1762376337 7787 7dfc2f158253fc82fd655393220e6620 ""
   "/usr/local/texlive/2026/texmf-dist/tex/generic/xstring/xstring.sty" 1544223003 123 a302f2c651a95033260db60e51527ae8 ""
   "/usr/local/texlive/2026/texmf-dist/tex/generic/xstring/xstring.tex" 1692744296 49397 a8071cbd06dd0bb15ae8acf876c73f20 ""
+  "/usr/local/texlive/2026/texmf-dist/tex/latex/acmart/acmart.cls" 1756476195 122400 54cc4edcc7b9cb1bf0a23c528626957c ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/amscls/amsart.cls" 1591045760 61881 a7369c346c2922a758ae6283cc1ed014 ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/amsfonts/amsfonts.sty" 1359763108 5949 3f3fd50a8cc94c3d4cbf4fc66cd3df1c ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/amsfonts/umsa.fd" 1359763108 961 6518c6525a34feb5e8250ffa91731cff ""
@@ -285,7 +286,6 @@
   "/usr/local/texlive/2026/texmf-dist/tex/latex/refcount/refcount.sty" 1576624809 9878 9e94e8fa600d95f9c7731bb21dfb67a4 ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty" 1750533675 9684 a33a14b82ce60d6e77cb9be689d79ee6 ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/tablefootnote/tablefootnote.sty" 1390859653 16781 8c11f7c6d0bd619ff2175f2f43357032 ""
-  "/usr/local/texlive/2026/texmf-dist/tex/latex/textcase/textcase.sty" 1739825035 3164 6b6fe33a41126007f2392b3b931bd33f ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/tools/calc.sty" 1748806692 10374 2ffd4f27c7f90b8a300608069537743c ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/totpages/totpages.sty" 1137110984 7670 b07e668265cf485332abe582e7ed306e ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/trimspaces/trimspaces.sty" 1253232110 1380 971a51b00a14503ddf754cab24c3f209 ""
@@ -300,11 +300,10 @@
   "/usr/local/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1782786028 5573038 b99aad5e4898a9034e953632f940512b ""
   "/usr/local/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt" 1774209607 3636776 dc5fa9b6b1453b9d196cd42edf876004 ""
   "/usr/local/texlive/2026/texmf.cnf" 1774209515 577 648cd9f92f9c0eac486f4c71c85cfbbe ""
-  "cidr-2027.cls" 1796235624.04154 93495 6a3ea2802e6daf0fb23c3f710d3bb24d ""
-  "prela.aux" 1796246549.85994 10527 30f5985b8733109d028610aaa872bd8f "pdflatex"
-  "prela.bbl" 1796246481.96589 25590 930923ce111b73d5da52f97525fe5a47 "bibtex prela"
-  "prela.out" 1796246549.86059 1977 2ac6bf161ea9d4cb7987d50fe97177ba "pdflatex"
-  "prela.tex" 1796246546.55028 58503 5aa5e9ce36dd20bff9dfaa950a757f29 ""
+  "prela.aux" 1796247170.42638 10581 69c329069be374429469b0058a941a0a "pdflatex"
+  "prela.bbl" 1796247169.465 25590 930923ce111b73d5da52f97525fe5a47 "bibtex prela"
+  "prela.out" 1796247170.42704 1977 2ac6bf161ea9d4cb7987d50fe97177ba "pdflatex"
+  "prela.tex" 1796247164.83253 58507 37b0d2976867b27666293b8c8da467fd ""
   (generated)
   "prela.aux"
   "prela.log"

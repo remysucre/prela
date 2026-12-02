@@ -1,5 +1,5 @@
 \expandafter\def\csname ver@hyperxmp.sty\endcsname{}
-\documentclass[sigconf,screen,pbalance]{cidr-2027}
+\documentclass[sigconf,nonacm,screen,pbalance]{acmart}
 \expandafter\let\csname ver@hyperxmp.sty\endcsname\relax
 \usepackage{hyperxmp}
 
@@ -650,8 +650,8 @@ Each query is executed 5 times and the median run time is reported.
 We ran the TPC-H experiments at scale factors 1 through 8 and observed similar results; figure~\ref{fig-perf} reports SF=1 results.
 
 \begin{figure}
-\includegraphics[width=0.5\linewidth]{../../../rust/bench/job_scatter.pdf}%
-\includegraphics[width=0.5\linewidth]{../../../rust/bench/tpch_scatter.pdf}
+\includegraphics[width=0.5\linewidth]{job_scatter.pdf}%
+\includegraphics[width=0.5\linewidth]{tpch_scatter.pdf}
 \caption{Performance comparison of Prela and DuckDB: each data point represents a query, where the $x$-coordinate is DuckDB's run time, and the $y$-coordinate is Prela's run time}
 \label{fig-perf}
 \Description{Two scatter plots comparing per-query run times of Prela against DuckDB on JOB and TPC-H.}
@@ -684,7 +684,7 @@ Our experiments show there is strong potential for a database system based on \n
 Future work include parallelization, fast compilation, and query optimization of \noun{TAR}, as well as consideration of transactional workloads.
 
 \bibliographystyle{ACM-Reference-Format}
-\bibliography{../references}
+\bibliography{references}
 
 \appendix
 
