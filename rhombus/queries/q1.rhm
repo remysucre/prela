@@ -1,0 +1,28 @@
+#lang rhombus
+// Q1: pricing summary report.
+import:
+  "../prela.rhm" open
+  "../tpch.rhm".lineitem as l
+
+export: run
+
+fun run() :: String:
+  def summary:
+    l.rows
+      .with(l.shipdate <= 19980902)
+      .group_by(l.returnflag & l.status)
+      .select(l.quantity & l.extendedprice & l.discount & l.tax)
+      .reduce(fun (qty, price, disc, tax):
+                def disc_price = price * (1 - disc)
+                [qty.sum(), price.sum(), disc_price.sum(), (disc_price * (1 + tax)).sum(),
+                 qty.avg(), price.avg(), disc.avg(), qty.count()])
+  def rows:
+    summary.rows().sort(fun ([[f1, s1], _], [[f2, s2], _]): f1 < f2 || (f1 == f2 && s1 < s2))
+  def lines:
+    for List ([[flag, status], [sum_qty, sum_price, sum_disc_price, sum_charge,
+                                avg_qty, avg_price, avg_disc, n]] in rows):
+      String.join([flag, status, fmt2(sum_qty), fmt2(sum_price), fmt2(sum_disc_price),
+                   fmt2(sum_charge), fmt2(avg_qty), fmt2(avg_price), fmt2(avg_disc),
+                   to_string(n)],
+                  "|")
+  String.join(lines, "\n")

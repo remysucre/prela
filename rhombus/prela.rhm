@@ -1,0 +1,289 @@
+#lang rhombus/and_meta
+// Prela's query language as a Rhombus library: relations are `Rel` objects
+// with the static engine's methods (`select`, `with`, `group_by`, ...), and
+// the arithmetic, comparison and logical operators are redefined so that
+// on relations and scalars they build the query instead of computing. On
+// other values they compute as usual.
+//
+// A query is compiled when its result is asked for (`rows`, `value`): the
+// backend (prela/stage.rkt) stages it into one Chez lambda of fused loops
+// and compiles that with Chez's native compiler.
+
+import:
+  "prela/api.rkt" as api
+  lib("racket/base.rkt") as rkt
+
+export:
+  Rel
+  Scalar
+  cond
+  table
+  ref
+  int
+  float
+  str
+  fmt2
+  fmt_date
+  rename:
+    plus as +
+    minus_op as -
+    times as *
+    divide as /
+    idiv as div
+    imod as mod
+    lt as <
+    le as <=
+    gt as >
+    ge as >=
+    eq as ==
+    ne as !=
+    tuple as &
+    and_op as &&
+    or_op as ||
+    not_op as !
+
+// --- Relations ------------------------------------------------------------
+
+class Rel(node):
+  // b's values at this relation's values.
+  method select(b :: Rel): Rel(api.compose(node, b.node))
+  // This relation's pairs whose value is a key of b.
+  method with(b :: Rel): Rel(api.restrict(node, b.node))
+  // This relation's pairs whose key is not a key of b.
+  method minus(b :: Rel): Rel(api.minus(node, b.node))
+  // This relation's values, keyed by key's value at each of them.
+  method group_by(key :: Rel): Rel(api.group_by(node, key.node))
+  // Every value, under the one unit key.
+  method flat(): Rel(api.flat(node))
+  // An index of this relation, built when the query runs.
+  method collect(): Rel(api.collect(node))
+
+  method filter(f :: Function): Rel(api.filter_rel(node, scalar(call(f))))
+  method map(f :: Function): Rel(api.map_rel(node, scalars(call(f))))
+  // f receives the value components as scalars and returns one or more
+  // aggregate expressions over them.
+  method reduce(f :: Function): Rel(api.reduce(node, scalars(call(f))))
+  method sum(): reduce(fun (x): x.sum())
+  method avg(): reduce(fun (x): x.avg())
+  method min(): reduce(fun (x): x.min())
+  method max(): reduce(fun (x): x.max())
+  method count(): reduce(fun (x): x.count())
+
+  method between(lo, hi): Rel(api.prod(compare(">=", this, lo).node, compare("<=", this, hi).node))
+  method during(lo, hi): Rel(api.prod(compare(">=", this, lo).node, compare("<", this, hi).node))
+  method contains(s :: String): Rel(api.rel_contains(node, s))
+
+  // The pairs, as [key, value]; a key or value with one component is that
+  // component, otherwise a list of them.
+  method rows() :: List:
+    def nk = api.key_size(node)
+    def nv = api.val_size(node)
+    for List (v in api.result(node)):
+      [components(v, 0, nk), components(v, nk, nk + nv)]
+  // The one value of a relation with a unit key.
+  method value():
+    match rows()
+    | [[_, v]]: v
+    | rs: error("value: the relation has " +& rs.length() +& " pairs")
+  method explain() :: String: api.explain_string(node)
+
+  // Calls f with one scalar per value component.
+  private method call(f):
+    f(& for List (e in api.inputs(node)): Scalar(e))
+
+fun components(v :: Array, start, end):
+  if end - start == 1
+  | v[start]
+  | for List (i in start..end): v[i]
+
+// --- Scalars: the arguments of filter, map and reduce closures -------------
+
+class Scalar(expr):
+  method sum(): Scalar(api.expr_agg("sum", expr))
+  method avg(): Scalar(api.expr_agg("avg", expr))
+  method min(): Scalar(api.expr_agg("min", expr))
+  method max(): Scalar(api.expr_agg("max", expr))
+  method count(): Scalar(api.expr_agg("count", expr))
+  method contains(s :: String): Scalar(api.expr_contains(expr, s))
+  method between(lo, hi): (this ge lo) and_op (this le hi)
+
+fun expr_of(x):
+  match x
+  | s :: Scalar: s.expr
+  | ~else: api.const(x)
+
+fun scalar(x): expr_of(x)
+fun scalars(x):
+  match x
+  | l :: List: for List (e in l): expr_of(e)
+  | ~else: [expr_of(x)]
+
+// cond(c, a, b): a where c holds, else b.
+fun cond(c, a, b): Scalar(api.expr_cond(expr_of(c), expr_of(a), expr_of(b)))
+
+// --- Operators ----------------------------------------------------------------
+
+fun arith(op :: String, a, b, plain):
+  cond_kind(a, b,
+            fun (): Rel(api.rel_arith(op, rel_or_const(a), rel_or_const(b))),
+            fun (): Scalar(api.expr_arith(op, expr_of(a), expr_of(b))),
+            fun (): plain(a, b))
+
+fun rel_or_const(x): if x is_a Rel | x.node | x
+
+// Dispatches on whether a or b is a relation, a scalar, or neither.
+fun cond_kind(a, b, on_rel, on_scalar, on_plain):
+  if a is_a Rel || b is_a Rel
+  | on_rel()
+  | if a is_a Scalar || b is_a Scalar
+    | on_scalar()
+    | on_plain()
+
+def flipped = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
+
+fun compare(op :: String, a, b):
+  match a
+  | r :: Rel: Rel(api.rel_compare(op, r.node, rel_or_const(b)))
+  | ~else: compare(flipped[op], b, a)
+
+fun comparison(op :: String, a, b, plain):
+  cond_kind(a, b,
+            fun (): compare(op, a, b),
+            fun (): Scalar(api.expr_compare(op, expr_of(a), expr_of(b))),
+            fun (): plain(a, b))
+
+operator plus:
+  ~order: addition
+| (a plus b): arith("+", a, b, fun (x, y): x + y)
+
+operator minus_op:
+  ~order: addition
+| (a minus_op b): arith("-", a, b, fun (x, y): x - y)
+| (minus_op a): arith("-", 0, a, fun (x, y): x - y)
+
+operator times:
+  ~order: multiplication
+| (a times b): arith("*", a, b, fun (x, y): x * y)
+
+operator divide:
+  ~order: multiplication
+| (a divide b): arith("/", a, b, fun (x, y): x / y)
+
+operator idiv:
+  ~order: integer_division
+| (a idiv b): arith("div", a, b, fun (x, y): x div y)
+
+operator imod:
+  ~order: integer_division
+| (a imod b): arith("mod", a, b, fun (x, y): x mod y)
+
+operator lt:
+  ~order: order_comparison
+| (a lt b): comparison("<", a, b, fun (x, y): x < y)
+
+operator le:
+  ~order: order_comparison
+| (a le b): comparison("<=", a, b, fun (x, y): x <= y)
+
+operator gt:
+  ~order: order_comparison
+| (a gt b): comparison(">", a, b, fun (x, y): x > y)
+
+operator ge:
+  ~order: order_comparison
+| (a ge b): comparison(">=", a, b, fun (x, y): x >= y)
+
+operator eq:
+  ~order: equivalence
+| (a eq b): comparison("==", a, b, fun (x, y): x == y)
+
+operator ne:
+  ~order: equivalence
+| (a ne b): comparison("!=", a, b, fun (x, y): x != y)
+
+// a & b: both relations' values, at the keys they share. As a filter, it
+// is the conjunction of two predicates.
+operator tuple:
+  ~order: logical_conjunction
+| ((a :: Rel) tuple (b :: Rel)): Rel(api.prod(a.node, b.node))
+
+// On plain values these evaluate both sides.
+operator and_op:
+  ~order: logical_conjunction
+| (a and_op b):
+    if a is_a Scalar || b is_a Scalar
+    | Scalar(api.expr_and(expr_of(a), expr_of(b)))
+    | a && b
+
+operator or_op:
+  ~order: logical_disjunction
+| (a or_op b):
+    if a is_a Scalar || b is_a Scalar
+    | Scalar(api.expr_or(expr_of(a), expr_of(b)))
+    | a || b
+
+operator not_op:
+  ~order: logical_negation
+| (not_op a):
+    if a is_a Scalar
+    | Scalar(api.expr_not(a.expr))
+    | !a
+
+// --- Schemas ------------------------------------------------------------------
+// table name "File" [~holes col]:
+//   col: type
+//   ...
+// defines a namespace `name` with `rows` (the table's rows, each mapped to
+// itself), `tbl` (the table, for foreign keys), and one relation per
+// column, from row to value. A type is int, float, str, or `ref other` for
+// a foreign key into table `other` (declared earlier).
+
+def int = "int"
+def float = "float"
+def str = "str"
+
+expr.macro 'ref $(target :: Identifier)':
+  '$target . $(Syntax.make_id("tbl", target))'
+
+defn.macro
+| 'table $name $(file :: String) ~holes $(holes :: Identifier):
+     $col: $ty
+     ...':
+    def [first, _, ...] = [col, ...]
+    // `tbl` and `rows` are named in the user's context, so they can be
+    // reached from outside the namespace.
+    def tbl = Syntax.make_id("tbl", name)
+    def rows = Syntax.make_id("rows", name)
+    'namespace $name:
+       export: $tbl $rows $col ...
+       def $tbl = api.make_table($(name.to_source_string()), $file, $(first.to_source_string()), $(holes.to_source_string()))
+       def $rows = Rel(api.rows($tbl))
+       def $col = Rel(api.column($tbl, $(col.to_source_string()), $ty))
+       ...'
+| 'table $name $(file :: String):
+     $col: $ty
+     ...':
+    def [first, _, ...] = [col, ...]
+    // `tbl` and `rows` are named in the user's context, so they can be
+    // reached from outside the namespace.
+    def tbl = Syntax.make_id("tbl", name)
+    def rows = Syntax.make_id("rows", name)
+    'namespace $name:
+       export: $tbl $rows $col ...
+       def $tbl = api.make_table($(name.to_source_string()), $file, $(first.to_source_string()), #false)
+       def $rows = Rel(api.rows($tbl))
+       def $col = Rel(api.column($tbl, $(col.to_source_string()), $ty))
+       ...'
+
+// --- Output -----------------------------------------------------------------------
+
+// x to two decimals, as C's printf("%.2f").
+fun fmt2(x) :: String: rkt.#{string->immutable-string}(rkt.#{real->decimal-string}(x, 2))
+
+// yyyymmdd → "yyyy-mm-dd".
+fun fmt_date(d :: Int) :: String:
+  pad(to_string(d div 10000), 4) ++ "-" ++ pad(to_string((d div 100) mod 100), 2)
+    ++ "-" ++ pad(to_string(d mod 100), 2)
+
+fun pad(s :: String, w :: Int) :: String:
+  if s.length() >= w | s | pad("0" ++ s, w)

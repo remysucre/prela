@@ -1,0 +1,81 @@
+#lang rhombus
+// TPC-H, as laid out in the binary cache. Tables are declared after the
+// tables their foreign keys refer to. Orders' row ids are gappy: a hole is
+// a row with no customer.
+
+import:
+  "prela.rhm" open
+
+export:
+  region nation supplier customer part partsupp order lineitem
+
+table region "Region":
+  name: str
+  comment: str
+
+table nation "Nation":
+  name: str
+  region: ref region
+  comment: str
+
+table supplier "Supplier":
+  name: str
+  address: str
+  nation: ref nation
+  phone: str
+  acctbal: float
+  comment: str
+
+table customer "Customer":
+  name: str
+  address: str
+  nation: ref nation
+  phone: str
+  acctbal: float
+  mktsegment: str
+  comment: str
+
+table part "Part":
+  name: str
+  mfgr: str
+  brand: str
+  ty: str
+  size: int
+  container: str
+  retailprice: float
+  comment: str
+
+table partsupp "PartSupp":
+  part: ref part
+  supplier: ref supplier
+  availqty: int
+  supplycost: float
+  comment: str
+
+table order "Order" ~holes customer:
+  customer: ref customer
+  status: str
+  totalprice: float
+  date: int
+  priority: str
+  clerk: str
+  shippriority: int
+  comment: str
+
+table lineitem "Lineitem":
+  order: ref order
+  part: ref part
+  supplier: ref supplier
+  number: int
+  quantity: float
+  extendedprice: float
+  discount: float
+  tax: float
+  returnflag: str
+  status: str
+  shipdate: int
+  commitdate: int
+  receiptdate: int
+  shipinstruct: str
+  shipmode: str
+  comment: str

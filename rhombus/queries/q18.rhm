@@ -1,0 +1,22 @@
+#lang rhombus
+// Q18: large volume customer.
+import:
+  "../prela.rhm" open
+  "../tpch.rhm" open
+  "../tpch.rhm".lineitem as l
+
+export: run
+
+fun run() :: String:
+  // Orders whose total quantity exceeds 300, with what the output needs.
+  def result:
+    l.rows.group_by(l.order).select(l.quantity).sum() > 300
+      & order.totalprice & order.date
+      & order.customer.select(customer.name) & order.customer
+  def rows:
+    result.rows().sort(fun ([_, [_, p1, d1, _, _]], [_, [_, p2, d2, _, _]]):
+                         p1 > p2 || (p1 == p2 && d1 < d2))
+  String.join(for List ([o, [qty, price, date, name, c]] in rows.take(math.min(100, rows.length()))):
+                name +& "|" +& (c + 1) +& "|" +& (o + 1) +& "|" +& fmt_date(date)
+                  +& "|" +& fmt2(price) +& "|" +& fmt2(qty),
+              "\n")

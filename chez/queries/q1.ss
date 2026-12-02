@@ -1,0 +1,40 @@
+;; Q1: pricing summary report.
+(lambda (db)
+  (define l (rows db 'lineitem))
+  (define shipdate (fx-col db 'lineitem "shipdate"))
+  (define returnflag (str-col db 'lineitem "returnflag"))
+  (define status (str-col db 'lineitem "status"))
+  (define quantity (fl-col db 'lineitem "quantity"))
+  (define extendedprice (fl-col db 'lineitem "extendedprice"))
+  (define discount (fl-col db 'lineitem "discount"))
+  (define tax (fl-col db 'lineitem "tax"))
+
+  (define grouped
+    (fold (select (group-by (with l (le shipdate 19980902)) (& returnflag status))
+                  (& (& (& quantity extendedprice) discount) tax))
+          '#(0.0 0.0 0.0 0.0 0.0 0)
+          (lambda (s v)
+            (let* ([q (caaar v)] [e (cdaar v)] [dc (cdar v)] [tx (cdr v)]
+                   [dp (fl* e (fl- 1.0 dc))])
+              (vector (fl+ (vector-ref s 0) q)
+                      (fl+ (vector-ref s 1) e)
+                      (fl+ (vector-ref s 2) dc)
+                      (fl+ (vector-ref s 3) dp)
+                      (fl+ (vector-ref s 4) (fl* dp (fl+ 1.0 tx)))
+                      (fx+ (vector-ref s 5) 1))))))
+
+  (define (key<? a b)
+    (or (string<? (caar a) (caar b))
+        (and (string=? (caar a) (caar b)) (string<? (cdar a) (cdar b)))))
+  (string-join
+    (map (lambda (row)
+           (let* ([s (cdr row)] [n (fixnum->flonum (vector-ref s 5))])
+             (string-join
+               (list (caar row) (cdar row)
+                     (fmt2 (vector-ref s 0)) (fmt2 (vector-ref s 1))
+                     (fmt2 (vector-ref s 3)) (fmt2 (vector-ref s 4))
+                     (fmt2 (/ (vector-ref s 0) n)) (fmt2 (/ (vector-ref s 1) n))
+                     (fmt2 (/ (vector-ref s 2) n)) (number->string (vector-ref s 5)))
+               "|")))
+         (list-sort key<? (pairs grouped)))
+    "\n"))

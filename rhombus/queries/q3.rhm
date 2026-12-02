@@ -1,0 +1,24 @@
+#lang rhombus
+// Q3: shipping priority.
+import:
+  "../prela.rhm" open
+  "../tpch.rhm" open
+  "../tpch.rhm".lineitem as l
+
+export: run
+
+fun run() :: String:
+  def date = l.order.select(order.date)
+  def revenue:
+    l.rows
+      .with(l.shipdate > 19950315
+              & date < 19950315
+              & l.order.select(order.customer).select(customer.mktsegment) == "BUILDING")
+      .group_by(l.order & date & l.order.select(order.shippriority))
+      .select(l.extendedprice & l.discount)
+      .reduce(fun (price, disc): (price * (1 - disc)).sum())
+  def rows:
+    revenue.rows().sort(fun ([[_, d1, _], r1], [[_, d2, _], r2]): r1 > r2 || (r1 == r2 && d1 < d2))
+  String.join(for List ([[o, d, prio], r] in rows.take(math.min(10, rows.length()))):
+                (o + 1) +& "|" +& fmt2(r) +& "|" +& fmt_date(d) +& "|" +& prio,
+              "\n")

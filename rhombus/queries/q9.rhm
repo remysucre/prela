@@ -1,0 +1,31 @@
+#lang rhombus
+// Q9: product type profit measure.
+import:
+  "../prela.rhm" open
+  "../tpch.rhm" open
+  "../tpch.rhm".lineitem as l
+  "../tpch.rhm".partsupp as ps
+
+export: run
+
+fun run() :: String:
+  def cost:
+    ps.rows
+      .with(ps.part.select(part.name).contains("green"))
+      .group_by(ps.part & ps.supplier)
+      .select(ps.supplycost)
+      .collect()
+  def cost_per_li = (l.part & l.supplier).select(cost)
+  def amount = l.extendedprice * (1 - l.discount) - cost_per_li * l.quantity
+  def profit:
+    l.rows
+      .with(cost_per_li)
+      .group_by(l.supplier.select(supplier.nation).select(nation.name)
+                  & l.order.select(order.date) div 10000)
+      .select(amount)
+      .sum()
+  def rows:
+    profit.rows().sort(fun ([[n1, y1], _], [[n2, y2], _]): n1 < n2 || (n1 == n2 && y1 > y2))
+  String.join(for List ([[nation, year], total] in rows):
+                nation +& "|" +& year +& "|" +& fmt2(total),
+              "\n")
