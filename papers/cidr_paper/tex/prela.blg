@@ -12,18 +12,11 @@ Reallocated glb_str_ptr (elt_size=4) to 20 items from 10.
 Reallocated global_strs (elt_size=200001) to 20 items from 10.
 Reallocated glb_str_end (elt_size=4) to 20 items from 10.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
-Warning--page numbers missing in both pages and numpages fields in DBLP:journals/corr/abs-2504-10323
-Warning--empty year in bonczMonetDBX100HyperPipelining2005
-Warning--using date in bonczMonetDBX100HyperPipelining2005
-Warning--empty booktitle in bonczMonetDBX100HyperPipelining2005
-Warning--empty publisher in bonczMonetDBX100HyperPipelining2005
-Warning--empty address in bonczMonetDBX100HyperPipelining2005
-Warning--page numbers missing in both pages and numpages fields in bonczMonetDBX100HyperPipelining2005
 Warning--empty address in DBLP:conf/cidr/BonczZN05
-Warning--empty year in bonczMILPrimitivesQuerying1999
-Warning--using date in bonczMILPrimitivesQuerying1999
-Warning--no journal in bonczMILPrimitivesQuerying1999
 Warning--empty address in DBLP:conf/sigmod/BunemanF79
+Warning--empty year in copelandDecompositionStorageModel1985
+Warning--using date in copelandDecompositionStorageModel1985
+Warning--empty address in copelandDecompositionStorageModel1985
 Warning--empty address in DBLP:conf/csl/Bussche01
 Warning--empty address in DBLP:conf/cidr/Deshpande25
 Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/Deshpande25
@@ -31,65 +24,56 @@ Warning--empty address in DBLP:conf/edbt/Dittrich26
 Warning--empty address in DBLP:conf/icdt/FletcherGLBGVW11
 Warning--empty address in DBLP:conf/fpca/GillLJ93
 Warning--empty address in DBLP:books/mk/freytagMV91/GyssensSG91
+Warning--empty address in haebererForkAlgebras1997
 Warning--empty address in DBLP:conf/icde/LeisK013
-Warning--empty year in libkinSQLNullsTwoValued2023
-Warning--using date in libkinSQLNullsTwoValued2023
-Warning--empty address in libkinSQLNullsTwoValued2023
-Warning--empty year in manegoldOptimizingDatabaseArchitecture2000
-Warning--using date in manegoldOptimizingDatabaseArchitecture2000
-Warning--no journal in manegoldOptimizingDatabaseArchitecture2000
 Warning--empty publisher in mckinney2010pandas
 Warning--empty address in mckinney2010pandas
 Warning--empty address in DBLP:conf/cidr/NeumannL24
 Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/NeumannL24
-Warning--empty address in DBLP:conf/dbpl/Rodriguez15
 Warning--empty address in DBLP:conf/sigmod/Shipman79
 Warning--empty address in DBLP:conf/cidr/ShuteZK26
 Warning--page numbers missing in both pages and numpages fields in DBLP:conf/cidr/ShuteZK26
-Warning--empty year in toussaintTroublesNullsViews2022
-Warning--using date in toussaintTroublesNullsViews2022
-Warning--no journal in toussaintTroublesNullsViews2022
 Warning--empty year in tpch
 Warning--using n.d. in tpch
-You've used 44 entries,
+You've used 38 entries,
             6335 wiz_defined-function locations,
-            1908 strings with 31126 characters,
-and the built_in function-call counts, 51800 in all, are:
-= -- 6738
-> -- 1608
+            1866 strings with 29507 characters,
+and the built_in function-call counts, 45274 in all, are:
+= -- 6105
+> -- 1347
 < -- 0
-+ -- 551
-- -- 574
-* -- 3714
-:= -- 4919
-add.period$ -- 225
-call.type$ -- 44
-change.case$ -- 316
-chr.to.int$ -- 43
-cite$ -- 83
-duplicate$ -- 4609
-empty$ -- 3274
-format.name$ -- 693
-if$ -- 12706
-int.to.chr$ -- 3
++ -- 463
+- -- 485
+* -- 3184
+:= -- 4249
+add.period$ -- 197
+call.type$ -- 38
+change.case$ -- 265
+chr.to.int$ -- 38
+cite$ -- 61
+duplicate$ -- 4009
+empty$ -- 2834
+format.name$ -- 589
+if$ -- 11215
+int.to.chr$ -- 2
 int.to.str$ -- 1
-missing$ -- 166
-newline$ -- 447
-num.names$ -- 329
-pop$ -- 1742
+missing$ -- 144
+newline$ -- 386
+num.names$ -- 288
+pop$ -- 1455
 preamble$ -- 1
-purify$ -- 657
+purify$ -- 560
 quote$ -- 0
-skip$ -- 1623
+skip$ -- 1434
 stack$ -- 0
-substring$ -- 3959
-swap$ -- 461
+substring$ -- 3501
+swap$ -- 416
 text.length$ -- 0
 text.prefix$ -- 0
 top$ -- 0
-type$ -- 990
-warning$ -- 39
-while$ -- 333
+type$ -- 858
+warning$ -- 23
+while$ -- 298
 width$ -- 0
-write$ -- 952
-(There were 39 warnings)
+write$ -- 828
+(There were 23 warnings)

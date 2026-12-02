@@ -161,13 +161,15 @@ To demonstrate the potential of \noun{TAR} as a new foundation for modern databa
 Using Prela, the programmer can write concise, clear, and efficient queries, all the while retaining fine-grained control over low-level details of query execution.
 
 The power of Prela is best illustrated with an example.
-Consider query 16b from the Join Order Benchmark~\cite{DBLP:journals/pvldb/LeisGMBK015}, whose SQL formulation spans 23 clauses, 11 of which are used to specify join conditions.
-Figure~\ref{fig-job16b} shows the complete Prela source for the same query.
+Consider query 16b from the Join Order Benchmark~\cite{DBLP:journals/pvldb/LeisGMBK015},
+ whose SQL formulation (Figure~\ref{fig-job16b}, bottom) spans 23 clauses, 11 of which are used to specify join conditions.
+The top of figure~\ref{fig-job16b} shows the complete Prela source for the same query.
 We will revisit this query in detail later, but the intent is already clear at a glance: it looks for movies made by American companies with keyword matching ``character-name-in-title'', then outputs the movie title along with the alias for each cast member.
 There are several notable differences between the Prela query and the SQL version.
 First, there is no explicit \sql|FROM| clause in Prela; instead, relations appear as arguments to \emph{relation combinators} like \code|.with|, \code|.and|, and \code|.select|, revealing the \emph{structure} of the query.
 Similarly, join conditions are not specified by explicit join clauses, but by query structure.
 Finally, thanks to Prela's algebraic nature, queries can be written in a compositional way: in the example, every subexpression, including \code|company.s(country).eq("[us]")|, \code|keyword.eq(...)|, and \code|cast.s(person).s(alias).s(text)|, is on its own a valid query, and they appear directly as inputs to relation combinators to build up the larger query.
+Appendix~\ref{app-a} compares Prela to other query langauges over a longer query.
 
 \begin{figure}[t]
 \begin{lstlisting}
@@ -176,12 +178,38 @@ movie.with(company.s(country).eq("[us]")
    .select(title
       .and(cast.s(person).s(alias).s(text)))
 \end{lstlisting}
-\caption{JOB query 16b in Prela}
+\medskip
+\begin{lstlisting}[language=SQL]
+SELECT an.name AS cool_actor_pseudonym,
+       t.title AS series_named_after_char
+FROM aka_name AS an,
+     cast_info AS ci,
+     company_name AS cn,
+     keyword AS k,
+     movie_companies AS mc,
+     movie_keyword AS mk,
+     name AS n,
+     title AS t
+WHERE cn.country_code ='[us]'
+  AND k.keyword ='character-name-in-title'
+  AND an.person_id = n.id
+  AND n.id = ci.person_id
+  AND ci.movie_id = t.id
+  AND t.id = mk.movie_id
+  AND mk.keyword_id = k.id
+  AND t.id = mc.movie_id
+  AND mc.company_id = cn.id
+  AND an.person_id = ci.person_id
+  AND ci.movie_id = mc.movie_id
+  AND ci.movie_id = mk.movie_id
+  AND mc.movie_id = mk.movie_id;
+\end{lstlisting}
+\caption{JOB query 16b in Prela (top) and SQL (bottom)}
 \label{fig-job16b}
-\Description{A four-line Prela query chaining with, and, select, s, and eq combinators over movie, company, keyword, title, and cast.}
+\Description{JOB query 16b written in Prela as a four-line query chaining with, and, select, s, and eq combinators, and in SQL as a 23-clause SELECT-FROM-WHERE query over eight tables with eleven join conditions.}
 \end{figure}
 
-The reader may be surprised to learn that the query in figure~\ref{fig-job16b} is in fact regular Rust code.
+The reader may be surprised to learn that the Prela query in figure~\ref{fig-job16b} is in fact regular Rust code.
 Indeed, \code|movie|, \code|company|, \code|country|, etc., are Rust variables, and combinators like \code|.with|, \code|.and|, \code|.select|, etc., are Rust functions.
 In other words, Prela is an \emph{embedded query language}, or more simply, a \emph{library}.
 This means Prela queries seamlessly integrate with application code, and the programmer can pass in regular Rust functions as UDFs.
@@ -238,23 +266,29 @@ In particular, \noun{TAR} and Prela stand upon the two pillars of physical and l
 Queries can be declared as views and used as inputs to other queries, should the logical schema change; addition and deletion of orthogonal attributes and relationships also will not break existing queries.
 We believe ideas of \noun{TAR} and Prela can be incorporated into mainstream relational databases to simplify their design and implementation.
 
+\subsubsection*{Column Stores}
+MonetDB~\cite{bonczMILPrimitivesQuerying1999} was an early database system to support columnar execution.
+Its original implementation was based on MIL, an intermediate language strikingly similar to \noun{TAR}.
+MIL forms an algebra over binary relations and includes operators for selection, joins, grouping, and the like.
+These binary relations are backed by in-memory columns, and MIL operators are simple functions over one or two input columns.
+However, MIL was defined in an imperative fashion, with each operator fully materializing intermediate columns.
+As a result, the subsequent MonetDB/X100 moved away from MIL to implement the more standard relational algebra~\cite{DBLP:conf/cidr/BonczZN05}.
+In this paper, we show how \noun{TAR} can be defined as a pure algebra, making it amenable to
+ techniques like query compilation and vectorization to avoid the materialization of intermediates.
+
 \subsubsection*{\noun{TAR} in theory}
 The connection between Tarski and Codd has been noted as early as the first \noun{PODS} conference in 1982, when Imielinski and Lipski~\cite{DBLP:journals/jcss/ImielinskiL84} demonstrated how to emulate Codd's relational algebra with Tarski's \emph{cylindric algebras}~\cite{henkin1971cylindric}, an extension of Boolean algebras related to \noun{TAR}.
-Van den Bussche~\cite{DBLP:conf/csl/Bussche01} gives an introduction and survey of how Tarski's ideas have been applied to database theory.
-
-\noun{TAR} is a language for specifying operations on binary relations.
-While its focus on binary relations lies at the core of our approach, \noun{TAR}'s expressive power is limited: it is equivalent to the three-variable fragment of first-order logic, and hence is strictly less expressive than Codd's relational algebra~\cite{DBLP:conf/csl/Bussche01}.
-% The issue is that binary relations only carry information about pairs of elements, whereas we often wish to correlate several elements (for example, matching movies with their title and year).
-However, the full power of relational algebra can be captured by augmenting \noun{TAR} with a way of creating pairs of elements.
-
-To this end, Gyssens, Saxton and Van Gucht~\cite{DBLP:books/mk/freytagMV91/GyssensSG91} proposed modeling relational algebra by augmenting \noun{TAR} with a \emph{tagging} operator that introduces tuple values.
+This extension was necessary, as the original \noun{TAR} itself is 
+ strictly less expressive than Codd's relational algebra~\cite{DBLP:conf/csl/Bussche01}.
+Gyssens, Saxton and Van Gucht~\cite{DBLP:books/mk/freytagMV91/GyssensSG91} 
+ proposed a different extension by augmenting \noun{TAR} with a \emph{tagging} operator.
 We prefer to enrich \noun{TAR} with a \emph{product} operator (also known as a \emph{fork} operator), which is more natural for writing queries.
 % In Prela, the product is implemented by \code|.and|, which serves both as a join operator and as logical conjunction.
 The resulting \emph{fork algebra} recovers the full power of Codd's relational algebra~\cite{haebererForkAlgebras1997}.
 However, just as SQL extends Codd's algebra with operators for aggregation, ordering, and the like, Prela extends \noun{TAR} with similar operators to support the functionality expected of a modern query language.
 
 % TODO: doesn't flow well
-Database theorists have used \noun{TAR} to analyze graph and tree query languages like Regular Path Queries, XPath, and SPARQL~\cite{DBLP:conf/icdt/FletcherGLBGVW11,DBLP:journals/jacm/LibkinMV16,DBLP:journals/igpl/SurinxFGLBGVW15,DBLP:journals/jlap/HellingsWGG22}.
+Database theorists have also used \noun{TAR} to analyze graph and tree query languages like Regular Path Queries, XPath, and SPARQL~\cite{DBLP:conf/icdt/FletcherGLBGVW11,DBLP:journals/jacm/LibkinMV16,DBLP:journals/igpl/SurinxFGLBGVW15,DBLP:journals/jlap/HellingsWGG22}.
 This is thanks to how \noun{TAR}'s main operator, the relational composition, conveniently models path traversal.
 Nevertheless, none of these languages were built upon \noun{TAR} \emph{a priori}.
 
@@ -280,7 +314,7 @@ Operators do not materialize intermediate results unless necessary, and the unop
 The secret behind the longevity of SQL is its ability to absorb ideas proposed in new query languages.
 Recent work by Shute, Zheng, and Kudtarkar~\cite{DBLP:conf/cidr/ShuteZK26} proposed SQL extensions to better support semantic data modeling and graph workloads.
 Their proposal lead to several design points strikingly similar to those taken by Prela.
-For example, they also support implicit joins without specifying join conditions, as well as multi-hop join/access syntax similar to the last line of figure~\ref{fig-job16b}.
+For example, they also support implicit joins without specifying join conditions, as well as multi-hop join/access syntax similar to the last line of the Prela query in figure~\ref{fig-job16b}.
 With Prela, we aim to demonstrate that such extensions to SQL can be grounded on the firm theoretical foundation of \noun{TAR}, and that they are not merely syntactic sugar, but can produce tangible performance benefits when connected to the underlying execution engine.
 
 \subsubsection*{Functional data models}
@@ -289,30 +323,6 @@ He then proposes a \emph{function algebra} where the operators are higher-order 
 Prela can be considered a realization of that vision over \noun{TAR}: a relation in \noun{TAR} is precisely a (multi-valued) function.
 Prela also goes beyond the syntax and semantics of the query language itself and explores the synergy between high-level abstraction and low-level execution.
 
-\subsubsection*{MonetDB and Column Stores}
-MonetDB~\cite{bonczMonetDBX100HyperPipelining2005} was the first database system to support columnar execution.
-Its original implementation was based on MIL, an intermediate language strikingly similar to \noun{TAR}~\cite{bonczMILPrimitivesQuerying1999}.
-MIL forms an algebra over binary relations and includes operators for selection, joins, grouping, and the like.
-These binary relations are backed by in-memory vectors, and MIL operators are simple functions over one or two input vectors.
-
-% TODO: multi-attribute outputs require imperative style
-% because multi-attributes are in the algebra, we don't need the imperative style
-% TODO: MIL also unsuitable for optimization bc imperative
-
-By storing tables as contiguous columns, MonetDB greatly reduced memory bandwidth on OLAP workloads~\cite{manegoldOptimizingDatabaseArchitecture2000}.
-And by lifting this columnar layout into the algebra, it achieved a simple and uniform data representation, which in turn led to cache- and CPU-friendly operators.
-
-However, the original MonetDB engine executes queries in an \emph{operator-at-a-time} fashion.
-This prevents operator pipelining and results in large intermediate data structures.
-The MIL algebra was therefore superseded by the X100 algebra and vectorized engine~\cite{DBLP:conf/cidr/BonczZN05}.
-X100 follows the basic structure of the Volcano system~\cite{DBLP:journals/tkde/Graefe94}, on which relational operators implement a \code|.next_tuple| method.
-The Volcano model avoids materializing intermediate data structures, since only one tuple is ``in flight'' at any moment.
-However, calling \code|.next_tuple| incurs significant interpretation overhead.
-% TODO: conceptually implements?
-X100 operators instead implement a \code|.next_batch| method that processes and returns a batch of $N = 1{,}000$ tuples, thereby amortizing interpretation overhead while keeping materialized intermediates in cache.
-
-We can enjoy the aforementioned benefits of binary algebras without paying the costs of intermediate materialization.
-As we show in section~\ref{sec-implementation}, through query compilation, Prela retains the binary abstraction at the storage, execution, and logical levels without incurring any memory or execution overheads.
 
 \begin{table}
 \caption{Relational operators in Prela}
@@ -321,7 +331,7 @@ As we show in section~\ref{sec-implementation}, through query compilation, Prela
 Name & Syntax & Semantics \\
 \hline
 \noun{compose} & \code|r.select(t)| / \code|r.s(t)| & $\pi_{r.1, t.2}(r \bowtie_{r.2 = t.1} t)$ \\
-\noun{product} & \code|r.and(t)| & $r \bowtie_{r.1 = t.1} t$ \\
+\noun{product} & \code|r.and(t)| & $\pi_{r.1, (r.2, t.2)}(r \bowtie_{r.1=t.1} t)$ \\
 \noun{predicate} & \code|r.eq(v)|, \code|r.lt(v)|, \ldots & $\sigma_{r.2 = v}(r)$, $\sigma_{r.2 < v}(r)$, \ldots \\
 \noun{filter} & \code|r.filt(p)| & $\sigma_{p(r.2)}(r)$ \\
 \noun{restrict} & \code|r.with(t)| & $r \ltimes_{r.2 = t.1} t$ \\
@@ -339,13 +349,14 @@ Table~\ref{tab-operators} provides a reference of \noun{TAR} operators, their me
 
 \subsection{Data Model}\label{subsec-data-model}
 
-The fundamental datatype of Prela is the \emph{binary} relation.
+Following the Decomposition Storage Model~\cite{copelandDecompositionStorageModel1985},
+ the fundamental datatype of Prela is the \emph{binary} relation.
 Although restricting relations to be binary may appear limiting, it is simple to recover the flexibility of multi-column tables with ones over only two columns: every relation with $k$ columns is represented with $k$ binary relations, each mapping the row number to the corresponding column entry.
 Figure~\ref{fig-decomposition} shows an example: a \code|movie| relation with columns \code|title|, \code|year|, and \code|keyword| decomposes to 4 binary relations: the first maps each ID to its row, and the other 3 map each row to its title, year, and keyword, respectively.
 The special treatment of the ID column will make sense when we join across tables.
 
 Decomposing a wide table into many binary tables may appear expensive: while the original table had $k$ columns, the decomposed tables now span a total of $2k$ columns.
-However, since one column of each binary relation simply contains the row number, that column need not be explicitly stored, and each binary relation can be represented by a vector!
+However, since one column of each binary relation simply contains the row number, that column need not be explicitly stored, and each binary relation can be represented by a vector.
 In section~\ref{sec-implementation} we will also show how Prela's implementation eliminates the additional joins needed to ``re-assemble'' a wide table from its columns.
 In other words, the ``binarization'' takes a detour to arrive at the same physical representation found in column stores.
 This detour is nevertheless necessary, as it allows us to query the columns in a compositional way.
@@ -417,7 +428,7 @@ We also add a \code|company| column to the \code|movie| table linking each movie
 Now, we can look up the country of a movie's production company with \code|movie.s(company).s(id2row).s(country)|, where \code|.s| is shorthand for \code|.select|, and \code|id2row| is the relation mapping company IDs to row numbers.
 Because joining via foreign keys almost always require ``resolving'' the key to its row, Prela automatically inserts \code|.s(id2row)| to key/foreign key joins, similar to how programming languages like Rust automatically dereference pointers upon a field access.
 This allows us to simply write \code|movie.s(company).s(country)| which is pronounced ``movie's company's country''.
-This is also what happened on the last line of figure~\ref{fig-job16b}.
+This is also what happened on the last line of the Prela query in figure~\ref{fig-job16b}.
 
 Given that composition ``throws away'' the join attributes, the reader may be wondering if there are certain SQL queries that Prela cannot express.
 Our answer is two-fold.
@@ -426,8 +437,9 @@ So dropping the keys after the join is not a real sacrifice.
 On the other hand, it is true that the original \noun{TAR} is strictly less expressive than Codd's relational algebra.
 One approach to bridging this gap is to introduce the so-called \emph{pairing operators} to \noun{TAR}~\cite{DBLP:books/mk/freytagMV91/GyssensSG91}.
 In Prela, we propose the \emph{product} operator \code|.and| as an equivalent yet more practical extension.
-\code|r.and(t)| joins the relations on their first column, i.e., $r \bowtie_{r.1 = t.1} t$.
-Crucially, the output is still a \emph{binary} relation, whose first column is the intersection of $r.1$ and $t.1$, and the second column is the Cartesian product of $r.2$ and $t.2$ for each matching $r.1 = t.1$.
+\code|r.and(t)| joins the relations on their first column;
+crucially, the output is still a \emph{binary} relation, whose first column is the intersection of $r.1$ and $t.1$, and the second column is the Cartesian product of $r.2$ and $t.2$ for each matching $r.1 = t.1$.
+In relational algebra, \code|r.and(t)| is equivalent to $\pi_{r.1, (r.2, t.2)}(r \bowtie_{r.1=t.1} t)$.
 For example, \code|title.and(year)| is the relation mapping 0 to (The Godfather, 1972), 1 to (Seven Samurai, 1954), and 2 to (Casablanca, 1942).
 Combining with \code|.select|, the expression \code|movie.select(title.and(year).and(keyword))| implements the SQL query \sql|SELECT title, year, keyword FROM movie|.
 
@@ -490,25 +502,25 @@ Grouping by multiple columns can be achieved with the help of \code|.and|, for e
 To aggregate over multiple columns, we can pass in a function that reduces all of them at once.
 
 % TODO: Nulls in Rel
-\subsection{\texorpdfstring{\texttt{NULL}}{NULL} Handling}
-
-Missing values are ubiquitous in real world data, and any database system must handle them gracefully~\cite{toussaintTroublesNullsViews2022}.
-SQL explicitly represents missing values with a special \code|NULL| marker.
-Unfortunately, SQL's implementation of \code|NULL| results in a three-valued logic: a comparison like \code|1997 < NULL| evaluates to \code|unknown| rather than \code|true| or \code|false|.
-This three-valued logic has long been a source of bugs and confusion~\cite{libkinSQLNullsTwoValued2023}.
-
-Prela physically encodes missing values in three ways: through \emph{omission}, where a multi-valued relation is stored in CSR format and rows with no values have an empty range; with \emph{sentinel values}, where missing values are encoded as special values in the (nominal) domain of the relation (e.g. \code|usize::MAX|); and through \emph{validity masks}, where an auxiliary bitmask indicates non-null data.
-
-At the logical layer, Prela takes a hybrid approach to representing missing data.
-In some cases, missing data should simply be ignored.
-For example, when (inner) joining on foreign keys, rows with missing foreign key values are dropped.
-Such uses are implicitly handled by Prela, much as they are in SQL.
-In other cases, explicit (i.e. language-level) reference to missing values is required.
-For example, we may be interested in the distribution of parts with unknown countries of origin.
-For such cases, Prela provides an \code|.opt| operator that lifts a column's type from \code|T| to \code|Option<T>|.
-The semantics are then derived from Rust's \code|Option| semantics.
-In particular, the logic remains two-valued: \code|None|--\code|Some<T>| comparisons evaluate to false and \code|None|--\code|None| comparisons treat \code|None| as a syntactic constant (so that \code|None == None| is \code|true|).
-\code|.opt| also allows Prela to implement e.g. left outer joins.
+% \subsection{\texorpdfstring{\texttt{NULL}}{NULL} Handling}
+% 
+% Missing values are ubiquitous in real world data, and any database system must handle them gracefully~\cite{toussaintTroublesNullsViews2022}.
+% SQL explicitly represents missing values with a special \code|NULL| marker.
+% Unfortunately, SQL's implementation of \code|NULL| results in a three-valued logic: a comparison like \code|1997 < NULL| evaluates to \code|unknown| rather than \code|true| or \code|false|.
+% This three-valued logic has long been a source of bugs and confusion~\cite{libkinSQLNullsTwoValued2023}.
+% 
+% Prela physically encodes missing values in three ways: through \emph{omission}, where a multi-valued relation is stored in CSR format and rows with no values have an empty range; with \emph{sentinel values}, where missing values are encoded as special values in the (nominal) domain of the relation (e.g. \code|usize::MAX|); and through \emph{validity masks}, where an auxiliary bitmask indicates non-null data.
+% 
+% At the logical layer, Prela takes a hybrid approach to representing missing data.
+% In some cases, missing data should simply be ignored.
+% For example, when (inner) joining on foreign keys, rows with missing foreign key values are dropped.
+% Such uses are implicitly handled by Prela, much as they are in SQL.
+% In other cases, explicit (i.e. language-level) reference to missing values is required.
+% For example, we may be interested in the distribution of parts with unknown countries of origin.
+% For such cases, Prela provides an \code|.opt| operator that lifts a column's type from \code|T| to \code|Option<T>|.
+% The semantics are then derived from Rust's \code|Option| semantics.
+% In particular, the logic remains two-valued: \code|None|--\code|Some<T>| comparisons evaluate to false and \code|None|--\code|None| comparisons treat \code|None| as a syntactic constant (so that \code|None == None| is \code|true|).
+% \code|.opt| also allows Prela to implement e.g. left outer joins.
 
 \subsection{Discussion}
 
@@ -523,7 +535,7 @@ Prela's readability and control are particularly relevant in the age of AI agent
 On the one hand, Prela provides unmediated access to the engine's operators, surfacing numerous opportunities for optimization.
 As agents write an increasing share of queries, we expect them to exploit these opportunities to enable faster execution.
 On the other hand, it remains important for humans to read and understand these queries.
-We believe that Prela's clear and concise queries reduce the cognitive burden on the programmer seeking to understand their agent's query code.
+We believe that Prela's clear and concise queries reduce the cognitive burden on the programmer seeking to understand their agent's output.
 
 \section{Implementation}\label{sec-implementation}
 
@@ -649,8 +661,12 @@ Summaries of the results are collected in figure~\ref{fig-perf}.
 Prela executes all 113 queries of JOB in 8.68s, a 4.5$\times$ speedup over DuckDB's 38.82s.
 Prela's advantage is mainly due to data representation: because JOB's primary keys are contiguous integers, the ID to row mapping degenerates to the identity after sorting; instead of materializing the relation, we represent this mapping with the identity function which is optimized away during compilation.
 And because each column is stored as a vector indexed by the row number, joins degenerate to fast array accesses.
+In cases where the key is dense yet not contiguous, we additionally store a bitmap marking the present keys.
+Such optimizations can be identified by a sufficiently clever system based on statistics,
+ when the cardinality of a relation is close to the difference between the minimum and maximum values 
+ of the primary key.\footnote{This can occur when the key is generated with \lstinline{auto_increment}, for example.}
 We tried to port the same optimizations back to DuckDB but were not successful.
-The only user-accessible index provided by DuckDB is the hashing-based adaptive radix tree~\cite{DBLP:conf/icde/LeisK013}, and its query optimizer ignored every foreign key index.
+The only user-accessible index provided by DuckDB is the adaptive radix tree~\cite{DBLP:conf/icde/LeisK013}, and its query optimizer ignored every foreign key index.
 DuckDB frequently picks bushy join plans, whereas Prela follows left-deep plans shaped by the query structure and uses index nested loop joins to avoid allocation.
 For TPC-H, the plot shows two sets of queries: the circular dots represent \emph{idiomatic} queries which are written in the most natural way without regard to performance.
 These queries run in 1.13s, which is 1.11$\times$ faster than DuckDB's 1.26s.
@@ -672,21 +688,15 @@ Future work include parallelization, fast compilation, and query optimization of
 
 \appendix
 
-\section{Prela and SQL Side by Side}\label{app-a}
+\section{Comparison of Prela and Other Query Languages}\label{app-a}
 
-This appendix compares four queries in SQL and Prela: JOB queries 29a and 33a, and TPC-H queries 8 and 18.
-The Prela code is taken from our implementation.
-We omit \sql|MIN(...)| and \sql|ORDER BY(...)| from the SQL queries as these operations are not part of Prela and are handled by host Rust (theya re usually one-liners).
-The SQL queries have been reformatted to save space, but are otherwise unchanged.
-
-Each SQL/Prela figure is followed by translations of the same query into five other languages: GoogleSQL with join columns~\cite{DBLP:conf/cidr/ShuteZK26}, SaneQL~\cite{DBLP:conf/cidr/NeumannL24}, PRQL~\cite{prql}, Rel~\cite{DBLP:journals/corr/abs-2504-10323}, and Gremlin~\cite{DBLP:conf/dbpl/Rodriguez15}.
+This appendix compares JOB query 29a in SQL and Prela.
+We also translate the query into two other languages: GoogleSQL with join columns~\cite{DBLP:conf/cidr/ShuteZK26} and SaneQL~\cite{DBLP:conf/cidr/NeumannL24}.
 These translations are ours.
-For GoogleSQL, we assume join columns are inferred from foreign keys: an N:1 join column is named after its foreign-key column without the \sql|_id| suffix (e.g., \sql|ci.person|), and a 1:N join column is named after the referencing table (e.g., \sql|t.cast_info|); on TPC-H we follow the naming of~\cite{DBLP:conf/cidr/ShuteZK26}.
-For Rel, we assume the schema is in graph normal form: each column \texttt{c} of a table with alias \texttt{a} (or each TPC-H column) is a binary relation \texttt{a\_c} from row identifiers to values, and foreign keys drop their \texttt{\_id} or \texttt{key} suffix (e.g., \texttt{ci\_person}, \texttt{l\_order}).
-For Gremlin, each row is a vertex labeled with its table, each column is a vertex property, and each foreign key is an edge from the referencing to the referenced row, labeled as in Rel without the table alias; dates are ISO-8601 strings.
+For GoogleSQL, we assume join columns are inferred from foreign keys: an N:1 join column is named after its foreign-key column without the \sql|_id| suffix (e.g., \sql|ci.person|), and a 1:N join column is named after the referencing table (e.g., \sql|t.cast_info|).
 
 \subsubsection*{JOB 29a}
-Figure~\ref{fig-job29a} shows one of the largest queries in JOB, which joins 17 tables.
+Figure~\ref{fig-job29a} shows one of the largest queries in JOB, which joins 17 tables; figures~\ref{fig-job29a-prela}, \ref{fig-job29a-googlesql}, and~\ref{fig-job29a-saneql} show the same query in Prela, GoogleSQL, and SaneQL.
 Of its 43 \sql|WHERE| predicates, 28 are join conditions, all foreign-key--primary-key joins.
 The Prela query has no join conditions at all.
 For example, SQL must join \code|title| with \code|complete_cast| and \code|comp_cast_type| to select movies whose cast subject is \code|"cast"|, requlting in the following code:
@@ -726,31 +736,39 @@ Moreover, filters are applied directly to the subqueries they constrain, again a
 In addition, SaneQL provides convenient means to define parametrized queries. 
 Unfortunately, SaneQL still requires explicit join conditions, introducing boilerplate and opportunities for mistakes.
 
-
-\subsubsection*{JOB 33a}
-Figure~\ref{fig-job33a} finds pairs of linked TV series.
-In SQL, every table on the path from one series to its company and rating must be aliased twice, once for each side of the link.
-In Prela, the same subqueries describe both sides: \code|company.select(company_name)|, the \code|data| rating lookup, and \code|title| appear once applied to the original movie and once applied to the \code|target| of each link.
-
-\subsubsection*{JOB 30c}
-Figure~\ref{fig-job30c} finds the genre, vote count, title, and male writers of violent movies with a complete, verified cast.
-Of its 29 \sql|WHERE| predicates, 21 are join conditions, and 15 of these only state that six tables agree on the movie ID.
-In Prela, each output column is a single subquery under \code|.select|, and the movie ID is never mentioned.
-
-\subsubsection*{TPC-H Q8}
-Figure~\ref{fig-tpch8} computes Brazil's market share per year.
-The SQL query needs a derived table, two copies of \sql|nation|, and a \sql|CASE| expression.
-Prela navigates from each lineitem to the customer's region and the supplier's nation along key/foreign-key paths, and folds both sums in one pass.
-
-\subsubsection*{TPC-H Q18}
-Figure~\ref{fig-tpch18} lists large orders.
-The SQL query aggregates \sql|lineitem| twice: once in the subquery to find the large orders, and again in the outer query to output their total quantity, grouping by five columns that are all determined by the order key.
-Prela groups once by order, filters the sums, and attaches the order and customer attributes with \code|.and|.
-
-\clearpage
-\begin{figure*}
+\begin{figure}[htbp]
 \footnotesize
-\begin{minipage}[t]{0.49\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
+movie.with(complete_cast.with(subject.eq("cast")
+                         .and(status.eq("complete+verified")))
+           .and(company.select(country).eq("[us]"))
+           .and(info.with(info_ty.eq("release dates")
+                          .and(info_info.rx("^Japan:.*200|^USA:.*200"))))
+           .and(keyword.eq("computer-animation"))
+           .and(production_year.between(2000, 2010)))
+   .select(cast.with(cast_note.is_in(["(voice)",
+                                    "(voice) (uncredited)",
+                                    "(voice: English version)"])
+                     .and(role.eq("actress")))
+           .select(character.eq("Queen")
+                   .and(person.with(gender.eq("f")
+                                    .and(alias)
+                                    .and(bio.select(personinfo_ty)
+                                            .eq("trivia")))
+                           .select(person_name.rx("An"))))
+      .and(title.eq("Shrek 2")))
+   .fold_flat(None, |m, ((c, n), t)| Some(match m {
+       None => ((c, n), t),
+       Some(((cm, nm), tm)) => ((cm.min(c), nm.min(n)), tm.min(t)),
+   }))
+\end{lstlisting}
+\caption{JOB query 29a in Prela}
+\label{fig-job29a-prela}
+\Description{The 18-line Prela formulation of JOB query 29a.}
+\end{figure}
+
+\begin{figure}[htbp]
+\footnotesize
 \begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
 SELECT MIN(chn.name) AS voiced_char,
        MIN(n.name) AS voicing_actress,
@@ -809,41 +827,13 @@ WHERE cct1.kind = 'cast'
   AND cct1.id = cc.subject_id 
   AND cct2.id = cc.status_id;
 \end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-movie.with(complete_cast.with(subject.eq("cast")
-                         .and(status.eq("complete+verified")))
-           .and(company.select(country).eq("[us]"))
-           .and(info.with(info_ty.eq("release dates")
-                          .and(info_info.rx("^Japan:.*200|^USA:.*200"))))
-           .and(keyword.eq("computer-animation"))
-           .and(production_year.between(2000, 2010)))
-   .select(cast.with(cast_note.is_in(["(voice)",
-                                    "(voice) (uncredited)",
-                                    "(voice: English version)"])
-                     .and(role.eq("actress")))
-           .select(character.eq("Queen")
-                   .and(person.with(gender.eq("f")
-                                    .and(alias)
-                                    .and(bio.select(personinfo_ty)
-                                            .eq("trivia")))
-                           .select(person_name.rx("An"))))
-      .and(title.eq("Shrek 2")))
-   .fold_flat(None, |m, ((c, n), t)| Some(match m {
-       None => ((c, n), t),
-       Some(((cm, nm), tm)) => ((cm.min(c), nm.min(n)), tm.min(t)),
-   }))
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 29a in SQL (left) and Prela (right)}
+\caption{JOB query 29a in SQL}
 \label{fig-job29a}
-\Description{Side by side, the 17-table SQL formulation of JOB query 29a and the equivalent 18-line Prela query.}
-\end{figure*}
+\Description{The 17-table SQL formulation of JOB query 29a.}
+\end{figure}
 
-\begin{figure*}
+\begin{figure}[htbp]
 \footnotesize
-\begin{minipage}[t]{0.49\textwidth}
 \begin{lstlisting}[style=ext,language=GoogleSQL]
 SELECT MIN(ci.person_role.name) AS voiced_char,
        MIN(ci.person.name) AS voicing_actress,
@@ -874,8 +864,13 @@ WHERE cc.subject.kind = 'cast'
   AND t.title = 'Shrek 2'
   AND t.production_year BETWEEN 2000 AND 2010;
 \end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
+\caption{JOB query 29a in GoogleSQL}
+\label{fig-job29a-googlesql}
+\Description{JOB query 29a translated into GoogleSQL.}
+\end{figure}
+
+\begin{figure}[htbp]
+\footnotesize
 \begin{lstlisting}[style=ext,language=SaneQL]
 title.as(t)
 .filter(t.title = 'Shrek 2'
@@ -914,964 +909,9 @@ title.as(t)
             voicing_actress := min(n.name),
             voiced_animation := min(t.title)})
 \end{lstlisting}
-\end{minipage}
-\caption{JOB query 29a in GoogleSQL (left) and SaneQL (right)}
-\label{fig-job29a-googlesql-saneql}
-\Description{The JOB query 29a translated into GoogleSQL and SaneQL.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=PRQL]
-from t = title
-join cc = complete_cast (cc.movie_id == t.id)
-join cct1 = comp_cast_type (cct1.id == cc.subject_id)
-join cct2 = comp_cast_type (cct2.id == cc.status_id)
-join mc = movie_companies (mc.movie_id == t.id)
-join cn = company_name (cn.id == mc.company_id)
-join mi = movie_info (mi.movie_id == t.id)
-join it = info_type (it.id == mi.info_type_id)
-join mk = movie_keyword (mk.movie_id == t.id)
-join k = keyword (k.id == mk.keyword_id)
-join ci = cast_info (ci.movie_id == t.id)
-join rt = role_type (rt.id == ci.role_id)
-join chn = char_name (chn.id == ci.person_role_id)
-join n = name (n.id == ci.person_id)
-join an = aka_name (an.person_id == n.id)
-join pi = person_info (pi.person_id == n.id)
-join it3 = info_type (it3.id == pi.info_type_id)
-filter cct1.kind == "cast"
-filter cct2.kind == "complete+verified"
-filter chn.name == "Queen"
-filter (ci.note | in ["(voice)", "(voice) (uncredited)",
-                      "(voice: English version)"])
-filter cn.country_code == "[us]"
-filter it.info == "release dates"
-filter it3.info == "trivia"
-filter k.keyword == "computer-animation"
-filter mi.info ~= "^(Japan|USA):.*200"
-filter n.gender == "f"
-filter (n.name | text.contains "An")
-filter rt.role == "actress"
-filter t.title == "Shrek 2"
-filter (t.production_year | in 2000..2010)
-aggregate {
-  voiced_char = min chn.name,
-  voicing_actress = min n.name,
-  voiced_animation = min t.title,
-}
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Rel]
-def voice {"(voice)"; "(voice) (uncredited)";
-           "(voice: English version)"}
-def movie(t) :
-  t_title(t, "Shrek 2")
-  and t_production_year[t] >= 2000
-  and t_production_year[t] <= 2010
-  and exists((cc) | cc_movie(cc, t)
-    and cct_kind[cc_subject[cc]] = "cast"
-    and cct_kind[cc_status[cc]] = "complete+verified")
-  and exists((mc) | mc_movie(mc, t)
-    and cn_country_code[mc_company[mc]] = "[us]")
-  and exists((mi) | mi_movie(mi, t)
-    and it_info[mi_info_type[mi]] = "release dates"
-    and (like_match("Japan:%200%", mi_info[mi])
-         or like_match("USA:%200%", mi_info[mi])))
-  and exists((mk) | mk_movie(mk, t)
-    and k_keyword[mk_keyword[mk]] = "computer-animation")
-def actress(n) :
-  n_gender(n, "f") and like_match("%An%", n_name[n])
-  and an_person(_, n)
-  and exists((pi) | pi_person(pi, n)
-    and it_info[pi_info_type[pi]] = "trivia")
-def Q(c, a, x) : exists((ci, t, n) |
-  ci_movie(ci, t) and movie(t) and t_title(t, x)
-  and ci_person(ci, n) and actress(n) and n_name(n, a)
-  and voice(ci_note[ci]) and rt_role[ci_role[ci]] = "actress"
-  and chn_name(ci_person_role[ci], c) and c = "Queen")
-def output {(min[(c) : Q(c, _...)],
-             min[(a) : Q(_, a, _)],
-             min[(x) : Q(_..., x)])}
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 29a in PRQL (left) and Rel (right)}
-\label{fig-job29a-prql-rel}
-\Description{The JOB query 29a translated into PRQL and Rel.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Gremlin]
-g.V().hasLabel('title')
- .has('title', 'Shrek 2')
- .has('production_year', gte(2000).and(lte(2010)))
- .where(__.in('movie').hasLabel('complete_cast')
-   .where(out('subject').has('kind', 'cast'))
-   .out('status').has('kind', 'complete+verified'))
- .where(__.in('movie').hasLabel('movie_companies')
-   .out('company').has('country_code', '[us]'))
- .where(__.in('movie').hasLabel('movie_info')
-   .has('info', regex('^(Japan|USA):.*200'))
-   .out('info_type').has('info', 'release dates'))
- .where(__.in('movie').hasLabel('movie_keyword')
-   .out('keyword').has('keyword', 'computer-animation'))
- .as('t')
- .in('movie').hasLabel('cast_info')
- .has('note', within('(voice)', '(voice) (uncredited)',
-                     '(voice: English version)'))
- .where(out('role').has('role', 'actress'))
- .as('ci')
- .out('person_role').has('name', 'Queen').as('chn')
- .select('ci').out('person')
- .has('gender', 'f').has('name', containing('An'))
- .where(__.in('person').hasLabel('aka_name'))
- .where(__.in('person').hasLabel('person_info')
-   .out('info_type').has('info', 'trivia'))
- .as('n')
- .select('chn', 'n', 't').by('name').by('name').by('title')
- .fold()
- .project('voiced_char', 'voicing_actress',
-          'voiced_animation')
-   .by(unfold().select('chn').min())
-   .by(unfold().select('n').min())
-   .by(unfold().select('t').min())
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 29a in Gremlin}
-\label{fig-job29a-gremlin}
-\Description{The JOB query 29a translated into Gremlin.}
-\end{figure*}
-
-\clearpage
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-SELECT MIN(cn1.name) AS first_company,
-       MIN(cn2.name) AS second_company,
-       MIN(mi_idx1.info) AS first_rating,
-       MIN(mi_idx2.info) AS second_rating,
-       MIN(t1.title) AS first_movie,
-       MIN(t2.title) AS second_movie
-FROM company_name AS cn1, company_name AS cn2,
-     info_type AS it1, info_type AS it2,
-     kind_type AS kt1, kind_type AS kt2,
-     link_type AS lt, movie_companies AS mc1,
-     movie_companies AS mc2, movie_info_idx AS mi_idx1,
-     movie_info_idx AS mi_idx2, movie_link AS ml,
-     title AS t1, title AS t2
-WHERE cn1.country_code = '[us]'
-  AND it1.info = 'rating'
-  AND it2.info = 'rating'
-  AND kt1.kind IN ('tv series')
-  AND kt2.kind IN ('tv series')
-  AND lt.link IN ('sequel', 'follows', 'followed by')
-  AND mi_idx2.info < '3.0'
-  AND t2.production_year BETWEEN 2005 AND 2008
-  AND lt.id = ml.link_type_id
-  AND t1.id = ml.movie_id 
-  AND t2.id = ml.linked_movie_id
-  AND it1.id = mi_idx1.info_type_id
-  AND t1.id = mi_idx1.movie_id 
-  AND kt1.id = t1.kind_id
-  AND cn1.id = mc1.company_id 
-  AND t1.id = mc1.movie_id
-  AND ml.movie_id = mi_idx1.movie_id
-  AND ml.movie_id = mc1.movie_id
-  AND mi_idx1.movie_id = mc1.movie_id
-  AND it2.id = mi_idx2.info_type_id
-  AND t2.id = mi_idx2.movie_id 
-  AND kt2.id = t2.kind_id
-  AND cn2.id = mc2.company_id 
-  AND t2.id = mc2.movie_id
-  AND ml.linked_movie_id = mi_idx2.movie_id
-  AND ml.linked_movie_id = mc2.movie_id
-  AND mi_idx2.movie_id = mc2.movie_id;
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-movie.with(kind.eq("tv series"))
-   .select(company.with(country.eq("[us]"))
-                .select(company_name)
-      .and(data.with(data_ty.eq("rating"))
-             .select(data_text))
-      .and(title)
-      .and(link.with(link_ty.is_in(["sequel",
-                                  "follows", "followed by"]))
-             .select(target.with(kind.eq("tv series")
-                            .and(production_year.between(2005, 2008))))
-             .select(company.select(company_name)
-                 .and(data.with(data_ty.eq("rating"))
-                        .select(data_text.lt("3.0")))
-                 .and(title))))
-   .fold_flat(None, |m, (((c1, r1), t1), ((c2, r2), t2))| Some(match m {
-       None => (((c1, r1), t1), ((c2, r2), t2)),
-       Some((((c1m, r1m), t1m), ((c2m, r2m), t2m))) =>
-           (((c1m.min(c1), r1m.min(r1)), t1m.min(t1)),
-            ((c2m.min(c2), r2m.min(r2)), t2m.min(t2))),
-   }))
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 33a in SQL (left) and Prela (right)}
-\label{fig-job33a}
-\Description{Side by side, the SQL formulation of JOB query 33a, which aliases each table twice, and the equivalent Prela query, which reuses the same subqueries for both linked movies.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=GoogleSQL]
-SELECT MIN(mc1.company.name) AS first_company,
-       MIN(mc2.company.name) AS second_company,
-       MIN(mi1.info) AS first_rating,
-       MIN(mi2.info) AS second_rating,
-       MIN(ml.movie.title) AS first_movie,
-       MIN(ml.linked_movie.title) AS second_movie
-FROM movie_link AS ml
-JOIN ml.movie.movie_companies AS mc1
-JOIN ml.movie.movie_info_idx AS mi1
-JOIN ml.linked_movie.movie_companies AS mc2
-JOIN ml.linked_movie.movie_info_idx AS mi2
-WHERE mc1.company.country_code = '[us]'
-  AND mi1.info_type.info = 'rating'
-  AND mi2.info_type.info = 'rating'
-  AND ml.movie.kind.kind IN ('tv series')
-  AND ml.linked_movie.kind.kind IN ('tv series')
-  AND ml.link_type.link IN ('sequel', 'follows',
-                            'followed by')
-  AND mi2.info < '3.0'
-  AND ml.linked_movie.production_year
-        BETWEEN 2005 AND 2008;
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=SaneQL]
-let tv := title.join(kind_type.filter(kind = 'tv series'),
-                     kind_type.id = title.kind_id,
-                     type := leftsemi),
-let rating := movie_info_idx.join(
-                info_type.filter(info = 'rating'),
-                info_type.id = movie_info_idx.info_type_id,
-                type := leftsemi),
-let company := movie_companies
-  .join(company_name, company_name.id = company_id)
-  .project({movie_id, name, country_code}),
-movie_link
-.join(link_type.filter(link.in({'sequel', 'follows',
-                                'followed by'})),
-      link_type.id = link_type_id, type := leftsemi)
-.join(tv.as(t1), t1.id = movie_id)
-.join(tv.filter(production_year.between(2005, 2008))
-        .as(t2), t2.id = linked_movie_id)
-.join(company.filter(country_code = '[us]').as(cn1),
-      cn1.movie_id = t1.id)
-.join(company.as(cn2), cn2.movie_id = t2.id)
-.join(rating.as(mi1), mi1.movie_id = t1.id)
-.join(rating.filter(info < '3.0').as(mi2),
-      mi2.movie_id = t2.id)
-.aggregate({first_company := min(cn1.name),
-            second_company := min(cn2.name),
-            first_rating := min(mi1.info),
-            second_rating := min(mi2.info),
-            first_movie := min(t1.title),
-            second_movie := min(t2.title)})
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 33a in GoogleSQL (left) and SaneQL (right)}
-\label{fig-job33a-googlesql-saneql}
-\Description{The JOB query 33a translated into GoogleSQL and SaneQL.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=PRQL]
-from ml = movie_link
-join lt = link_type (lt.id == ml.link_type_id)
-join t1 = title (t1.id == ml.movie_id)
-join t2 = title (t2.id == ml.linked_movie_id)
-join kt1 = kind_type (kt1.id == t1.kind_id)
-join kt2 = kind_type (kt2.id == t2.kind_id)
-join mc1 = movie_companies (mc1.movie_id == t1.id)
-join cn1 = company_name (cn1.id == mc1.company_id)
-join mc2 = movie_companies (mc2.movie_id == t2.id)
-join cn2 = company_name (cn2.id == mc2.company_id)
-join mi1 = movie_info_idx (mi1.movie_id == t1.id)
-join it1 = info_type (it1.id == mi1.info_type_id)
-join mi2 = movie_info_idx (mi2.movie_id == t2.id)
-join it2 = info_type (it2.id == mi2.info_type_id)
-filter cn1.country_code == "[us]"
-filter it1.info == "rating" && it2.info == "rating"
-filter kt1.kind == "tv series"
-filter kt2.kind == "tv series"
-filter (lt.link | in ["sequel", "follows",
-                      "followed by"])
-filter mi2.info < "3.0"
-filter (t2.production_year | in 2005..2008)
-aggregate {
-  first_company = min cn1.name,
-  second_company = min cn2.name,
-  first_rating = min mi1.info,
-  second_rating = min mi2.info,
-  first_movie = min t1.title,
-  second_movie = min t2.title,
-}
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Rel]
-def link_kind {"sequel"; "follows"; "followed by"}
-def tv(t) : kt_kind[t_kind[t]] = "tv series"
-def linked(t1, t2) : exists((ml) |
-  ml_movie(ml, t1) and ml_linked_movie(ml, t2)
-  and link_kind(lt_link[ml_link_type[ml]]))
-def company(t, cn) : exists((mc) |
-  mc_movie(mc, t) and mc_company(mc, cn))
-def rating(t, r) : exists((mi) | mi_idx_movie(mi, t)
-  and it_info[mi_idx_info_type[mi]] = "rating"
-  and mi_idx_info(mi, r))
-def Q(c1, c2, r1, r2, x1, x2) : exists((t1, t2, cn1, cn2) |
-  tv(t1) and tv(t2) and linked(t1, t2)
-  and t_production_year[t2] >= 2005
-  and t_production_year[t2] <= 2008
-  and company(t1, cn1) and cn_country_code(cn1, "[us]")
-  and cn_name(cn1, c1)
-  and company(t2, cn2) and cn_name(cn2, c2)
-  and rating(t1, r1) and rating(t2, r2) and r2 < "3.0"
-  and t_title(t1, x1) and t_title(t2, x2))
-def output {(min[(v) : Q(v, _...)],
-             min[(v) : Q(_, v, _...)],
-             min[(v) : Q(_, _, v, _...)],
-             min[(v) : Q(_..., v, _, _)],
-             min[(v) : Q(_..., v, _)],
-             min[(v) : Q(_..., v)])}
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 33a in PRQL (left) and Rel (right)}
-\label{fig-job33a-prql-rel}
-\Description{The JOB query 33a translated into PRQL and Rel.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Gremlin]
-g.V().hasLabel('title').as('t1')
- .where(out('kind').has('kind', 'tv series'))
- .in('movie').hasLabel('movie_link')
- .where(out('link_type').has('link',
-          within('sequel', 'follows', 'followed by')))
- .out('linked_movie').as('t2')
- .has('production_year', gte(2005).and(lte(2008)))
- .where(out('kind').has('kind', 'tv series'))
- .select('t1').in('movie').hasLabel('movie_companies')
- .out('company').has('country_code', '[us]').as('cn1')
- .select('t1').in('movie').hasLabel('movie_info_idx')
- .where(out('info_type').has('info', 'rating')).as('mi1')
- .select('t2').in('movie').hasLabel('movie_companies')
- .out('company').as('cn2')
- .select('t2').in('movie').hasLabel('movie_info_idx')
- .has('info', lt('3.0'))
- .where(out('info_type').has('info', 'rating')).as('mi2')
- .select('cn1', 'cn2', 'mi1', 'mi2', 't1', 't2')
-   .by('name').by('name').by('info').by('info')
-   .by('title').by('title')
- .fold()
- .project('first_company', 'second_company',
-          'first_rating', 'second_rating',
-          'first_movie', 'second_movie')
-   .by(unfold().select('cn1').min())
-   .by(unfold().select('cn2').min())
-   .by(unfold().select('mi1').min())
-   .by(unfold().select('mi2').min())
-   .by(unfold().select('t1').min())
-   .by(unfold().select('t2').min())
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 33a in Gremlin}
-\label{fig-job33a-gremlin}
-\Description{The JOB query 33a translated into Gremlin.}
-\end{figure*}
-
-\clearpage
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-SELECT MIN(mi.info) AS movie_budget,
-       MIN(mi_idx.info) AS movie_votes,
-       MIN(n.name) AS writer,
-       MIN(t.title) AS complete_violent_movie
-FROM complete_cast AS cc, comp_cast_type AS cct1,
-     comp_cast_type AS cct2, cast_info AS ci,
-     info_type AS it1, info_type AS it2,
-     keyword AS k, movie_info AS mi,
-     movie_info_idx AS mi_idx, movie_keyword AS mk,
-     name AS n, title AS t
-WHERE cct1.kind = 'cast'
-  AND cct2.kind = 'complete+verified'
-  AND ci.note IN ('(writer)', '(head writer)',
-                  '(written by)', '(story)',
-                  '(story editor)')
-  AND it1.info = 'genres'
-  AND it2.info = 'votes'
-  AND k.keyword IN ('murder', 'violence', 'blood', 'gore',
-                    'death', 'female-nudity', 'hospital')
-  AND mi.info IN ('Horror', 'Action', 'Sci-Fi',
-                  'Thriller', 'Crime', 'War')
-  AND n.gender = 'm'
-  AND t.id = mi.movie_id 
-  AND t.id = mi_idx.movie_id
-  AND t.id = ci.movie_id 
-  AND t.id = mk.movie_id
-  AND t.id = cc.movie_id
-  AND ci.movie_id = mi.movie_id
-  AND ci.movie_id = mi_idx.movie_id
-  AND ci.movie_id = mk.movie_id
-  AND ci.movie_id = cc.movie_id
-  AND mi.movie_id = mi_idx.movie_id
-  AND mi.movie_id = mk.movie_id
-  AND mi.movie_id = cc.movie_id
-  AND mi_idx.movie_id = mk.movie_id
-  AND mi_idx.movie_id = cc.movie_id
-  AND mk.movie_id = cc.movie_id
-  AND n.id = ci.person_id
-  AND it1.id = mi.info_type_id
-  AND it2.id = mi_idx.info_type_id
-  AND k.id = mk.keyword_id
-  AND cct1.id = cc.subject_id 
-  AND cct2.id = cc.status_id;
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-movie.with(complete_cast.with(subject.eq("cast")
-                         .and(status.eq("complete+verified")))
-      .and(keyword.is_in(["murder", "violence", "blood", "gore",
-                          "death", "female-nudity", "hospital"])))
-   .select(info.with(info_ty.eq("genres")
-                 .and(info_info.is_in(["Horror", "Action", "Sci-Fi",
-                                       "Thriller", "Crime", "War"])))
-             .select(info_info)
-      .and(data.with(data_ty.eq("votes"))
-             .select(data_text))
-      .and(title)
-      .and(cast.with(cast_note.is_in(["(writer)", "(head writer)",
-                                      "(written by)", "(story)",
-                                      "(story editor)"]))
-             .select(person.with(gender.eq("m")))
-             .select(person_name)))
-   .fold_flat(None, |m, (((g, v), t), n)| Some(match m {
-       None => (((g, v), t), n),
-       Some((((gm, vm), tm), nm)) =>
-           (((gm.min(g), vm.min(v)), tm.min(t)), nm.min(n)),
-   }))
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 30c in SQL (left) and Prela (right)}
-\label{fig-job30c}
-\Description{Side by side, the 12-table SQL formulation of JOB query 30c and the equivalent Prela query.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=GoogleSQL]
-SELECT MIN(mi.info) AS movie_budget,
-       MIN(mi_idx.info) AS movie_votes,
-       MIN(ci.person.name) AS writer,
-       MIN(t.title) AS complete_violent_movie
-FROM title AS t
-JOIN t.complete_cast AS cc
-JOIN t.cast_info AS ci
-JOIN t.movie_info AS mi
-JOIN t.movie_info_idx AS mi_idx
-JOIN t.movie_keyword AS mk
-WHERE cc.subject.kind = 'cast'
-  AND cc.status.kind = 'complete+verified'
-  AND ci.note IN ('(writer)', '(head writer)',
-                  '(written by)', '(story)',
-                  '(story editor)')
-  AND mi.info_type.info = 'genres'
-  AND mi_idx.info_type.info = 'votes'
-  AND mk.keyword.keyword IN ('murder', 'violence',
-        'blood', 'gore', 'death', 'female-nudity',
-        'hospital')
-  AND mi.info IN ('Horror', 'Action', 'Sci-Fi',
-                  'Thriller', 'Crime', 'War')
-  AND ci.person.gender = 'm';
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=SaneQL]
-title.as(t)
-.join(complete_cast.as(cc), cc.movie_id = t.id)
-.join(comp_cast_type.filter(kind = 'cast').as(cct1),
-      cct1.id = cc.subject_id)
-.join(comp_cast_type.filter(kind = 'complete+verified')
-        .as(cct2), cct2.id = cc.status_id)
-.join(movie_keyword.as(mk), mk.movie_id = t.id)
-.join(keyword.as(k).filter(k.keyword.in({'murder',
-        'violence', 'blood', 'gore', 'death',
-        'female-nudity', 'hospital'})),
-      k.id = mk.keyword_id)
-.join(movie_info.filter(info.in({'Horror', 'Action',
-        'Sci-Fi', 'Thriller', 'Crime', 'War'})).as(mi),
-      mi.movie_id = t.id)
-.join(info_type.filter(info = 'genres').as(it1),
-      it1.id = mi.info_type_id)
-.join(movie_info_idx.as(mi_idx), mi_idx.movie_id = t.id)
-.join(info_type.filter(info = 'votes').as(it2),
-      it2.id = mi_idx.info_type_id)
-.join(cast_info.filter(note.in({'(writer)',
-        '(head writer)', '(written by)', '(story)',
-        '(story editor)'})).as(ci), ci.movie_id = t.id)
-.join(name.as(n).filter(n.gender = 'm'),
-      n.id = ci.person_id)
-.aggregate({movie_budget := min(mi.info),
-            movie_votes := min(mi_idx.info),
-            writer := min(n.name),
-            complete_violent_movie := min(t.title)})
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 30c in GoogleSQL (left) and SaneQL (right)}
-\label{fig-job30c-googlesql-saneql}
-\Description{The JOB query 30c translated into GoogleSQL and SaneQL.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=PRQL]
-from t = title
-join cc = complete_cast (cc.movie_id == t.id)
-join cct1 = comp_cast_type (cct1.id == cc.subject_id)
-join cct2 = comp_cast_type (cct2.id == cc.status_id)
-join mk = movie_keyword (mk.movie_id == t.id)
-join k = keyword (k.id == mk.keyword_id)
-join mi = movie_info (mi.movie_id == t.id)
-join it1 = info_type (it1.id == mi.info_type_id)
-join mi_idx = movie_info_idx (mi_idx.movie_id == t.id)
-join it2 = info_type (it2.id == mi_idx.info_type_id)
-join ci = cast_info (ci.movie_id == t.id)
-join n = name (n.id == ci.person_id)
-filter cct1.kind == "cast"
-filter cct2.kind == "complete+verified"
-filter (ci.note | in ["(writer)", "(head writer)",
-                      "(written by)", "(story)",
-                      "(story editor)"])
-filter it1.info == "genres"
-filter it2.info == "votes"
-filter (k.keyword | in ["murder", "violence", "blood",
-                        "gore", "death", "female-nudity",
-                        "hospital"])
-filter (mi.info | in ["Horror", "Action", "Sci-Fi",
-                      "Thriller", "Crime", "War"])
-filter n.gender == "m"
-aggregate {
-  movie_budget = min mi.info,
-  movie_votes = min mi_idx.info,
-  writer = min n.name,
-  complete_violent_movie = min t.title,
-}
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Rel]
-def genre {"Horror"; "Action"; "Sci-Fi"; "Thriller";
-           "Crime"; "War"}
-def violent {"murder"; "violence"; "blood"; "gore";
-             "death"; "female-nudity"; "hospital"}
-def writer {"(writer)"; "(head writer)"; "(written by)";
-            "(story)"; "(story editor)"}
-def complete(t) : exists((cc) | cc_movie(cc, t)
-  and cct_kind[cc_subject[cc]] = "cast"
-  and cct_kind[cc_status[cc]] = "complete+verified")
-def info(t, ty, v) : exists((mi) | mi_movie(mi, t)
-  and it_info[mi_info_type[mi]] = ty and mi_info(mi, v))
-def idx(t, ty, v) : exists((mi) | mi_idx_movie(mi, t)
-  and it_info[mi_idx_info_type[mi]] = ty
-  and mi_idx_info(mi, v))
-def Q(g, v, w, x) : exists((t, ci) |
-  complete(t)
-  and exists((mk) | mk_movie(mk, t)
-                    and violent(k_keyword[mk_keyword[mk]]))
-  and info(t, "genres", g) and genre(g)
-  and idx(t, "votes", v)
-  and ci_movie(ci, t) and writer(ci_note[ci])
-  and n_gender[ci_person[ci]] = "m"
-  and n_name(ci_person[ci], w)
-  and t_title(t, x))
-def output {(min[(g) : Q(g, _...)],
-             min[(v) : Q(_, v, _, _)],
-             min[(w) : Q(_, _, w, _)],
-             min[(x) : Q(_..., x)])}
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 30c in PRQL (left) and Rel (right)}
-\label{fig-job30c-prql-rel}
-\Description{The JOB query 30c translated into PRQL and Rel.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Gremlin]
-g.V().hasLabel('title').as('t')
- .where(__.in('movie').hasLabel('complete_cast')
-   .where(out('subject').has('kind', 'cast'))
-   .out('status').has('kind', 'complete+verified'))
- .where(__.in('movie').hasLabel('movie_keyword')
-   .out('keyword').has('keyword',
-      within('murder', 'violence', 'blood', 'gore',
-             'death', 'female-nudity', 'hospital')))
- .in('movie').hasLabel('movie_info')
- .has('info', within('Horror', 'Action', 'Sci-Fi',
-                     'Thriller', 'Crime', 'War'))
- .where(out('info_type').has('info', 'genres')).as('mi')
- .select('t').in('movie').hasLabel('movie_info_idx')
- .where(out('info_type').has('info', 'votes')).as('mi_idx')
- .select('t').in('movie').hasLabel('cast_info')
- .has('note', within('(writer)', '(head writer)',
-          '(written by)', '(story)', '(story editor)'))
- .out('person').has('gender', 'm').as('n')
- .select('mi', 'mi_idx', 'n', 't')
-   .by('info').by('info').by('name').by('title')
- .fold()
- .project('movie_budget', 'movie_votes', 'writer',
-          'complete_violent_movie')
-   .by(unfold().select('mi').min())
-   .by(unfold().select('mi_idx').min())
-   .by(unfold().select('n').min())
-   .by(unfold().select('t').min())
-\end{lstlisting}
-\end{minipage}
-\caption{JOB query 30c in Gremlin}
-\label{fig-job30c-gremlin}
-\Description{The JOB query 30c translated into Gremlin.}
-\end{figure*}
-
-\clearpage
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-SELECT o_year,
-       sum(CASE WHEN nation = 'BRAZIL'
-                THEN volume ELSE 0 END)
-         / sum(volume) AS mkt_share
-FROM (SELECT extract(year FROM o_orderdate) AS o_year,
-             l_extendedprice * (1 - l_discount) AS volume,
-             n2.n_name AS nation
-      FROM part, supplier, lineitem, orders,
-           customer, nation n1, nation n2, region
-      WHERE p_partkey = l_partkey
-        AND s_suppkey = l_suppkey
-        AND l_orderkey = o_orderkey
-        AND o_custkey = c_custkey
-        AND c_nationkey = n1.n_nationkey
-        AND n1.n_regionkey = r_regionkey
-        AND r_name = 'AMERICA'
-        AND s_nationkey = n2.n_nationkey
-        AND o_orderdate BETWEEN date '1995-01-01'
-                            AND date '1996-12-31'
-        AND p_type = 'ECONOMY ANODIZED STEEL'
-     ) AS all_nations
-GROUP BY o_year
-ORDER BY o_year
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-let mut rows = Vec::new();
-lineitem.with(l_part.select(p_ty).eq("ECONOMY ANODIZED STEEL"))
-   .group_by(l_order.with(o_customer.select(c_nation)
-                                    .select(n_region)
-                                    .select(r_name)
-                                    .eq("AMERICA"))
-                    .select(o_date.between(19950101, 19961231))
-                    .map(|d| d / 10000))
-   .select(extendedprice.and(discount)
-      .and(l_supplier.select(s_nation).select(n_name)))
-   .fold((0.0, 0.0), |(b, t), ((e, dc), nm)| {
-       let v = e * (1.0 - dc);
-       (b + if nm == "BRAZIL" { v } else { 0.0 }, t + v)
-   })
-   .map(|(b, t)| b / t)
-   .drive(|y, share| rows.push((y, share)));
-rows.sort_by_key(|&(y, _)| y);
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 8 in SQL (left) and Prela (right)}
-\label{fig-tpch8}
-\Description{Side by side, the SQL formulation of TPC-H query 8 with a derived table and CASE expression, and the equivalent Prela query using group_by and fold.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=GoogleSQL]
-SELECT EXTRACT(YEAR FROM l.`order`.o_orderdate)
-         AS o_year,
-       SUM(CASE WHEN l.supplier.nation.n_name = 'BRAZIL'
-                THEN l_extendedprice * (1 - l_discount)
-                ELSE 0 END)
-         / SUM(l_extendedprice * (1 - l_discount))
-         AS mkt_share
-FROM lineitem AS l
-WHERE l.part.p_type = 'ECONOMY ANODIZED STEEL'
-  AND l.`order`.customer.nation.region.r_name
-        = 'AMERICA'
-  AND l.`order`.o_orderdate
-        BETWEEN DATE '1995-01-01'
-            AND DATE '1996-12-31'
-GROUP BY o_year
-ORDER BY o_year
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=SaneQL]
-lineitem
-.join(part.filter(p_type = 'ECONOMY ANODIZED STEEL'),
-      p_partkey = l_partkey)
-.join(supplier, s_suppkey = l_suppkey)
-.join(orders.filter(o_orderdate.between(
-        '1995-01-01'::date, '1996-12-31'::date)),
-      o_orderkey = l_orderkey)
-.join(customer, c_custkey = o_custkey)
-.join(nation.as(n1), n1.n_nationkey = c_nationkey)
-.join(region.filter(r_name = 'AMERICA'),
-      r_regionkey = n1.n_regionkey)
-.join(nation.as(n2), n2.n_nationkey = s_nationkey)
-.map({o_year := o_orderdate.extract(year),
-      volume := l_extendedprice * (1 - l_discount),
-      nation := n2.n_name})
-.group({o_year},
-       {mkt_share := sum(case({nation = 'BRAZIL' => volume},
-                              else := 0))
-                     / sum(volume)})
-.order({o_year})
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 8 in GoogleSQL (left) and SaneQL (right)}
-\label{fig-tpch8-googlesql-saneql}
-\Description{The TPC-H query 8 translated into GoogleSQL and SaneQL.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=PRQL]
-from l = lineitem
-join p = part (p.p_partkey == l.l_partkey)
-join s = supplier (s.s_suppkey == l.l_suppkey)
-join o = orders (o.o_orderkey == l.l_orderkey)
-join c = customer (c.c_custkey == o.o_custkey)
-join n1 = nation (n1.n_nationkey == c.c_nationkey)
-join r = region (r.r_regionkey == n1.n_regionkey)
-join n2 = nation (n2.n_nationkey == s.s_nationkey)
-filter r.r_name == "AMERICA"
-filter (o.o_orderdate | in @1995-01-01..@1996-12-31)
-filter p.p_type == "ECONOMY ANODIZED STEEL"
-derive {
-  o_year = s"EXTRACT(YEAR FROM {o.o_orderdate})",
-  volume = l.l_extendedprice * (1 - l.l_discount),
-}
-group {o_year} (
-  aggregate {
-    brazil = sum (case [n2.n_name == "BRAZIL" => volume,
-                        true => 0]),
-    total = sum volume,
-  }
-)
-select {o_year, mkt_share = brazil / total}
-sort {o_year}
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Rel]
-def line(y, l, nm) :
-  p_type[l_part[l]] = "ECONOMY ANODIZED STEEL"
-  and r_name[n_region[c_nation[o_cust[l_order[l]]]]]
-        = "AMERICA"
-  and y = date_year[o_orderdate[l_order[l]]]
-  and (y = 1995 or y = 1996)
-  and nm = n_name[s_nation[l_supp[l]]]
-def volume[l] : l_extendedprice[l] * (1 - l_discount[l])
-def year(y) : line(y, _, _)
-def output[y in year] :
-  (sum[[l] : volume[l] where line(y, l, "BRAZIL")] <++ 0)
-  / sum[[l] : volume[l] where line(y, l, _)]
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 8 in PRQL (left) and Rel (right)}
-\label{fig-tpch8-prql-rel}
-\Description{The TPC-H query 8 translated into PRQL and Rel.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Gremlin]
-g.V().hasLabel('lineitem')
- .where(out('l_part')
-   .has('p_type', 'ECONOMY ANODIZED STEEL'))
- .where(out('l_order')
-   .has('o_orderdate',
-        gte('1995-01-01').and(lte('1996-12-31')))
-   .out('o_cust').out('c_nation').out('n_region')
-   .has('r_name', 'AMERICA'))
- .as('p', 'd')
- .project('year', 'volume', 'nation')
-   .by(out('l_order').values('o_orderdate')
-         .substring(0, 4))
-   .by(math('p * (1 - d)')
-         .by('l_extendedprice').by('l_discount'))
-   .by(out('l_supp').out('s_nation').values('n_name'))
- .group().by(select('year'))
-   .by(fold().project('brazil', 'total')
-     .by(unfold().choose(select('nation').is('BRAZIL'),
-           select('volume'), constant(0)).sum())
-     .by(unfold().select('volume').sum())
-     .math('brazil / total'))
- .unfold().order().by(keys)
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 8 in Gremlin}
-\label{fig-tpch8-gremlin}
-\Description{The TPC-H query 8 translated into Gremlin.}
-\end{figure*}
-
-\clearpage
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=sql,basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-SELECT c_name, c_custkey, o_orderkey,
-       o_orderdate, o_totalprice, sum(l_quantity)
-FROM customer, orders, lineitem
-WHERE o_orderkey IN (SELECT l_orderkey
-                       FROM lineitem
-                      GROUP BY l_orderkey
-                     HAVING sum(l_quantity) > 300)
-  AND c_custkey = o_custkey
-  AND o_orderkey = l_orderkey
-GROUP BY c_name, c_custkey, o_orderkey,
-         o_orderdate, o_totalprice
-ORDER BY o_totalprice DESC, o_orderdate
-LIMIT 100
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,showstringspaces=false]
-let mut rows = Vec::new();
-lineitem.group_by(l_order)
-        .select(quantity)
-        .fold(0.0, |a, q| a + q)
-        .gt(300.0)
-        .and(totalprice.and(o_date)
-                .and(o_customer.select(c_name)
-                               .and(o_customer)))
-        .drive(|o, v| rows.push((o, v)));
-rows.sort_by(|(_, (_, ((p1, d1), _))), (_, (_, ((p2, d2), _)))|
-    p2.partial_cmp(p1).unwrap().then(d1.cmp(d2)));
-rows.truncate(100);
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 18 in SQL (left) and Prela (right)}
-\label{fig-tpch18}
-\Description{Side by side, the SQL formulation of TPC-H query 18 with an IN subquery, and the equivalent seven-line Prela query.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=GoogleSQL]
-SELECT o.customer.c_name, o.customer.c_custkey,
-       o_orderkey, o_orderdate, o_totalprice,
-       SUM(UNNEST(o.lineitems.l_quantity)) AS sum_qty
-FROM orders AS o
-GROUP BY 1, 2, 3, 4, 5
-HAVING sum_qty > 300
-ORDER BY o_totalprice DESC, o_orderdate
-LIMIT 100
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=SaneQL]
-lineitem
-.group({l_orderkey}, {sum_qty := sum(l_quantity)})
-.filter(sum_qty > 300)
-.join(orders, o_orderkey = l_orderkey)
-.join(customer, c_custkey = o_custkey)
-.project({c_name, c_custkey, o_orderkey, o_orderdate,
-          o_totalprice, sum_qty})
-.order({o_totalprice.desc(), o_orderdate}, limit := 100)
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 18 in GoogleSQL (left) and SaneQL (right)}
-\label{fig-tpch18-googlesql-saneql}
-\Description{The TPC-H query 18 translated into GoogleSQL and SaneQL.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=PRQL]
-from lineitem
-group {l_orderkey} (
-  aggregate {sum_qty = sum l_quantity}
-)
-filter sum_qty > 300
-join o = orders (o.o_orderkey == l_orderkey)
-join c = customer (c.c_custkey == o.o_custkey)
-select {c.c_name, c.c_custkey, o.o_orderkey,
-        o.o_orderdate, o.o_totalprice, sum_qty}
-sort {-o_totalprice, o_orderdate}
-take 100
-\end{lstlisting}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Rel]
-def qty[o] : sum[[l] : l_quantity[l] where l_order(l, o)]
-def output(nm, c, o, d, p, q) :
-  qty(o, q) and q > 300
-  and o_cust(o, c) and c_name(c, nm)
-  and o_orderdate(o, d) and o_totalprice(o, p)
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 18 in PRQL (left) and Rel (right)}
-\label{fig-tpch18-prql-rel}
-\Description{The TPC-H query 18 translated into PRQL and Rel.}
-\end{figure*}
-
-\begin{figure*}
-\footnotesize
-\begin{minipage}[t]{0.49\textwidth}
-\begin{lstlisting}[style=ext,language=Gremlin]
-g.V().hasLabel('orders')
- .where(__.in('l_order').values('l_quantity')
-          .sum().is(gt(300)))
- .project('c_name', 'c_custkey', 'o_orderkey',
-          'o_orderdate', 'o_totalprice', 'sum_qty')
-   .by(out('o_cust').values('c_name'))
-   .by(out('o_cust').values('c_custkey'))
-   .by('o_orderkey').by('o_orderdate')
-   .by('o_totalprice')
-   .by(__.in('l_order').values('l_quantity').sum())
- .order().by(select('o_totalprice'), desc)
-         .by(select('o_orderdate'))
- .limit(100)
-\end{lstlisting}
-\end{minipage}
-\caption{TPC-H query 18 in Gremlin}
-\label{fig-tpch18-gremlin}
-\Description{The TPC-H query 18 translated into Gremlin.}
-\end{figure*}
+\caption{JOB query 29a in SaneQL}
+\label{fig-job29a-saneql}
+\Description{JOB query 29a translated into SaneQL.}
+\end{figure}
 
 \end{document}
