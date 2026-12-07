@@ -44,6 +44,12 @@ The struct for this should extend ColRef with an extra field: it should know the
 - So the above works in the situation when we have like movie.with(something).select(title) where we've reduced movie so now only want the title IDs which are surviving that. So we just tell Parquet to keep thos ephysical rows. 
 - But the thing about the in-memory JOB schema is that not all the tables have 1-1 correspondence with files, and there's actually more separate files than the single table. For example, a Movie table comes from being made up of like title.parquet and cast_info.parquet. So that when we do movie.cast.select(c.person).select(p.name), then actually movie.cast needs to be (movie_id, file_id) so that cast.person is (file_id, person_id) to get a (movie_id, person_id) kind of relation. So to reflect this fact that not all the ID columns are the *file's* own ID column (because of this not file-to-table correspondence), we indicate this with a Via(file) type, which tells us the mapping of the columns we actually need to use as the IDs. So in the case that when we're trying to load a Via(foreign_file) column, given a KeyFilter on those native rowIds, then we proceed by: creating a ColumnFilter on *our* column in this file, but we test membership within the KeyFIlter by using the foreign_file's index to map our table IDs into the rows we need to keep. This is what push_via does.
 
+The KeyFilter is always built on the physical row IDs. So we're handed a KeyFilter on some physical rows. There's two cases:
+- the KeyFilter is built on physical rows from our native file -- hence we can just load whatever we need with a row_selection and we're good. 
+- the KeyFilter is built on physical rows of a different file, but the current file we're loading from now stores table keys. This means we should read our ID column as a predicate as well. This predicate amounts to testing membership of the KeyFilter. But they're built on the foriegn file's physical rows. This is why we use the Via(File) to find out which file it came from, and then use the index built on that file to map table IDs to physical IDs. This is all done by Push_Via function. 
+movie.
+
+
 ### 2. Building an Index storing table_id-> physical row_id
 This will be something that we effectively cache after loading it once, using the OnceLock, and it will belong to a file, using the path attribute.
 To get the row mapping, we have the rows method which eitehr just fetches it from cache or loads it using the scan_rows method. The row_in function just lets u get the membership. This is very useful because now we don't need to repeatdely recheck the physical to table id mappings everytime, it's just cached.
@@ -74,3 +80,70 @@ It's now very unified because our helepr functions handle each case/"side" separ
 - given our keyfilters, valfilters, and preds, process them using our helepr functions into things that scan needs: the row selector and columnfilter vectors
 - specify the columns we need to read (if its just physical row ids we dont need to read it)
 - actually scan and extract the key and value filters, convert them to Blooms. The MultiRel is constructed now with keys being 0..n on the physical rows
+
+
+
+
+## Example 
+
+```rust
+movie.select(company.select(company_note))
+```
+
+### File Layout
+
+#### Movie 
+- movie_id : Row->Row
+- company_fk: Row -> Via(Company.parquet)
+- title: Row -> Value
+
+#### Company
+- company_id: Row -> Row
+- company_note: Row -> Value
+
+### Step 1: company_note
+- First, `company_note` is loaded, which produces the `MultiRel(physical row_id's of Company.parquet, company_note value)`. This push ups a KeyFilter on the physical row_ids Company.parquet
+### Step 2: company.select(company_note)
+Next, the `company` column is loaded from Movie.parquet: we are given the KeyFilter built on the physical rows of Company.parquet; we convert this Keyfilter into a predicate on our `company` column by using the index/mapping for Company which maps `table_id -> physical_row_id`. We do not read our movie_id column, we instead just keep track of the physical row_ids pushed up to us as we read the `company` column. We produce `MultiRel(physical row ids of Movie, physical row_ids of company_fk)`. We again use the index to map the foreign keys we read/keep into the physical row_ids of the Company table. 
+- in-memory, the result will then be `MultiRel(physical row_ids of Movie, company_note value)`
+
+### Step 3: movie.select(company.select(company_note))
+- We don't need to read the table's id columns, just need to produce the identity map `MultiRel(physical id, physical id )`, which will then match the product of the inner brackets, because its value matches the key.
+
+
+
+- think about making it more explicit the extra join Compsoe via Index and deisgns to Schema to change it appropriately like work done in massaging schema vs at query runtime.
+
+
+
+
+### Loading Changes 
+
+Current status quo: Previously, the way that we handled foreign keys is:
+- we designated them Via(index) where Index is: table_id -> physical_row 
+- When we are about to load a Via(index) side, we use the KeyFilter provided to us to transform it into a predicate on your foreign key column which tells us whetehr to keep it or not. 
+- we would then proceed to read our foreign key column in our table, and then when pushing up our key filter we would use the index again to put it in terms of the "home" file's physical rows, so whichever table the index is built on is the one that is always in terms of. 
+
+I now want to make this different:
+- firstly, I want to extend the idea of a RowIndex not just to be table_id->physical_row but it should also have support for physical_row->foreign_id; the column and direction should be specified as inputs to the constructor and we will declare everything in our schema -- we generalise the RowIndex 
+- the idea is that this struct is likewise a OnceLock so that we dont need to reload it if we're jumping across same tables muliple times 
+- We extend the Via enum to now be on Via(fk_index, index) where fk_index is our local file's physical_rows->fk and idnex is the foreign file id->physical_rows 
+- The procedure for Loading a Via(fk_index, idnex) -> X kind of row is just:
+    If X is Row: return Compose( Compose(fk_index, index).Inv(), (Row->X).Load(just pass on all the filters and stuff) ) -- i.e. we can now just decouple the reading column from the internal loading and doing stuff w the foriegn key stuff 
+
+- and then if we have Row -> Via(fk_index, idnex) just do:
+    -- we don't need to do the .Inv here.. it would just be Compose(fk_index, index)
+
+Walkthrough example with the new method
+
+### Step 1: company_note
+This is designated as a Row->Value kind of column. which produces the `MultiRel(physical row_id's of Company.parquet, company_note value)`. This push ups a KeyFilter on the physical row_ids Company.parquet
+
+### Step2: company.select(company_note)
+
+Here, the company column will be defined as Via(company_movie_id_index, title.parquet) -> Row 
+Our goal: produce (physical_ids_movie, physical_ids_company)
+How to achieve this: we have access to title.parquet index which is movie_id-> physical_movie_row
+And we newly have access to company_movie_id_index: physical_row_company-> movie_fk
+Thus, we should just call, without doing any IO (unless it's newly loaded) Compose(company_movie_index, title.parquet_index ).inv() 
+Note: we should not apply any KeyFilters here because this is a OnceLock so it should be reusable rather than a one-case filter. 

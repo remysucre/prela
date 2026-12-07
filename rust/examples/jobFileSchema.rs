@@ -181,6 +181,14 @@ pub fn job(c: &mut Catalog) -> JobFiles {
     let link_type = RowIndex::new(c.path("link_type"));
     let comp_cast_type = RowIndex::new(c.path("comp_cast_type"));
 
+    // movie.select(company.select(company_note))
+    // movie.select(m.company.select(company_pk_to_row).select(company_note))
+
+    // movie: (physical, physical)
+    // company: (physical_movie_ids, physical_company_ids)
+
+    // look into how to optimise the compose vs hashing, caching the inter-indexes, and reducing the size of the MultiRels if you didnt pull a lot of columns
+
     JobFiles {
         movie: Movie {
             id: c.key("title", "id"),

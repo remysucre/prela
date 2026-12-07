@@ -966,9 +966,3 @@ All times are in seconds. Speedup = other approach's time ÷ hand-optimised time
 | 16c | 1.6232 | 0.0415 | 11.2500 | 0.2203 | 4.02 | 0.0466 | 6.93× | 5.3× | 2.48× | 1.12× |
 | **Total (51 queries)** | **52.09** | **0.730** | **137.86** | **1.922** | **4.02 (once)** | **11.03** | **2.65×** | **2.63×** | **n/a** | **15.1×** |
 
-## Notes
-
-- The nominal build loads the full dataset once (4.02s), then each query is exec-only. The per-query Nominal Load column repeats that one-time cost, and Load speedup (hand vs nominal) = 4.02 ÷ hand load.
-- The Total row's nominal load is counted once, so a load speedup against the summed hand load is not meaningful (n/a). End-to-end, nominal takes about 4.02 + 11.03 ≈ 15.05s versus 52.8s for hand-optimised.
-- The 51 queries are those that are not DIFF in the idiomatic build. 4a, 4b, 4c, 7a, 7c, 11a and 11b are excluded.
-- Total-row speedups are ratios of summed raw timings, not averages of the per-query ratios.

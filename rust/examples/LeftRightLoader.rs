@@ -135,6 +135,9 @@ impl KeyFilter {
 
     /// A filter on rows of ANOTHER file, tested on `column`, which stores that
     /// file's ids: look each id up in `index`, then test its row.
+
+    // so the way that this works is that we do this thing where we make it read as were scanning and testing membership. 
+    // Instead we just want to load it once and keep returning just Composes
     fn push_via(&self, column: &'static str, index: &'static [u32], out: &mut Vec<ColumnFilter>) {
         let KeyFilter::Exact(set) = self else { return };
         let set = set.clone();
@@ -243,20 +246,24 @@ impl<E: 'static> ParquetType for Id<E> {
 /// Read on first use and kept: it never changes. A Vec, not a HashMap: ids are dense.
 pub struct RowIndex {
     path: &'static str,
+    column: &'static str,
     rows: OnceLock<Vec<u32>>,
 }
 
+
+// I am generalising to construct an index not just on primary Keys but so that we get a map 
+// foreignKey->Physical Row Number
 impl RowIndex {
     pub fn new(path: String) -> &'static RowIndex {
-        Box::leak(Box::new(RowIndex { path: leak_str(&path), rows: OnceLock::new() }))
+        Box::leak(Box::new(RowIndex { path: leak_str(&path), column: leak_str(&column), rows: OnceLock::new() }))
     }
 
     fn rows(&'static self) -> &'static [u32] {
         self.rows.get_or_init(|| {
             let mut rows = Vec::new();
-            for batch in scan_rows(self.path, Vec::new(), None, &["id".to_string()]) {
+            for batch in scan_rows(self.path, Vec::new(), None, &[self.column.to_string()]) {
                 let batch = batch.unwrap();
-                let ids = ints(batch.column_by_name("id").unwrap());
+                let ids = ints(batch.column_by_name(self.column).unwrap());
                 let nums = ints(batch.column_by_name("row_number").unwrap());
                 for (id, row) in ids.into_iter().zip(nums) {
                     let id = id.unwrap() as usize;
@@ -424,7 +431,9 @@ fn to_predicate<T: ParquetType>(column: &'static str, p: Pred<T>) -> ColumnFilte
 impl<E: 'static, T: ParquetType> Load for ColumnRef<E, T> {
     type Out = MultiRel<Id<E>, T>;
     fn load(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<T>>) -> (Self::Out, (KeyFilter, KeyFilter)) {
-        let (filters, selection) = self.filters(key_filter, val_filter, preds);
+        let (filters, selection) = self.filters(key_filter, val_filter, preds); // over here is where we test membership of our file against the foreign keys prescribed in our filter 
+        // but what we actually want is 
+
         let selective = !filters.is_empty() || selection.is_some();
 
         // Read only the columns a side is stored in; a Row side is `row_number`, which always comes.
@@ -443,7 +452,8 @@ impl<E: 'static, T: ParquetType> Load for ColumnRef<E, T> {
                     T::from_array(batch.column_by_name(self.val_col).unwrap(), &mut v);
                     v
                 }
-                _ => rows_of(&batch, self.val, self.val_col).into_iter().map(|r| r.map(T::from_row)).collect(),
+                _ => rows_of(&batch, self.val, self.val_col).into_iter().map(|r| r.map(T::from_row)).collect(), 
+                
             };
             for (k, v) in ks.into_iter().zip(vs) {
                 if let (Some(k), Some(v)) = (k, v) {
