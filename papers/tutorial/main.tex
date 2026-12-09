@@ -50,7 +50,21 @@
 
 \lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
 
-\newcommand{\code}{\lstinline[style=prela]}
+\lstdefinelanguage{Julia}{
+  sensitive=true,
+  morekeywords=[1]{compose,product,scan,scan_id,probe,inc,dbl},
+  morekeywords=[2]{function,end,for,in,return,if,else},
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+
+\lstdefinestyle{julia}{
+  style=prela,
+  language=Julia,
+  basicstyle=\ttfamily\footnotesize,
+}
+
+\newcommand{\code}{\lstinline[style=prela,breaklines=true,breakatwhitespace=true,postbreak={}]}
 
 \newenvironment{reltable}[1]
   {\begingroup\setlength{\arrayrulewidth}{0.5pt}\setlength{\tabcolsep}{4pt}%
@@ -409,5 +423,224 @@ As an exercise, the reader can try to define the remaining relations (\code{keyw
 
 
 \section{Performance Optimization}\label{sec:optimization}
+Suppose you want to write a database.
+You'd probably start by implementing relational algebra operators---projection, filter, join, etc.
+The easy way is to implement them as functions that take in tables and return tables, and assemble them into a larger expression.
+That was how Prela worked in its first incarnation.
+The code was clean, but it was hella slow!
+Which was not surprising, because every operator materialized every intermediate result.
+The standard solution to this is the iterator model~\cite{todo}, where each operator implements an \emph{Iterator} interface that streams intermediate tables row by row instead of materializing them.
+But implementing the iterator model naively still incurs overhead: every call to \code{Iterator.next()} triggers a dynamic dispatch, which costs vtable lookups and destroys cache locality.
+There are two standard remedies: vectorization and compilation~\cite{todo}.
+A vectorized database amortizes the overhead by implementing \code{Iterator.next_batch()} which returns a whole batch of data that can be processed together; a compiled database, well, compiles the incoming query directly to fast machine code that runs without any dynamic dispatch.
+Either approach takes a lot of very smart people spending their entire working life to build, and it's why systems like DuckDB and Umbra exist.
+I'm moderately smart but don't have a lot of time, so I was looking for a shortcut.
+The shortcut~\cite{todo} I stumbled upon was so beautiful that I literally cried\footnote{Long before AI psychosis, there was FP psychosis, clinically defined as the intense psychological response to understanding functional programming concepts like recursion, higher order functions, monads, or in this case, continuation passing style.} when I finally understood it, and I hope my explanation below will make you cry too :' )
+
+To keep things simple, let's suppose we're just dealing with lists of numbers, and we want to do two very simple things to them: \code{inc} adds 1 to every number, and \code{dbl} doubles them.
+That's pretty easy to write:\footnote{All code in this section is in Julia.}
+\begin{lstlisting}[style=julia]
+inc(xs) = [x + 1 for x in xs]
+
+dbl(xs) = [2 * x for x in xs]
+\end{lstlisting}
+Now, we can chain them together with \code{dbl(inc(xs))} which will do two steps in sequence.
+Problem is, because each function takes in a list and returns a list, our program produces an \emph{intermediate}, namely \code{inc(xs)}.
+This allocates a new list only to be thrown away by the call to \code{dbl}.
+Things only get worse when we chain together multiple calls to \code{inc} and \code{dbl}.
+A more efficient implementation would \emph{fuse} together the operations:
+\begin{lstlisting}[style=julia]
+inc_n_dbl(xs) = [2 * (x + 1) for x in xs]
+\end{lstlisting}
+Of course, we can't write down every possible combination of operators like this.
+Is there a way to define each operator modularly, yet still have them compose into tightly fused operations automatically?
+Yes, if we use a bit of magic from functional compilers---continuation-passing style (CPS).
+
+The key idea of CPS is to define operators that \emph{do} things instead of \emph{making} things.
+\code{inc} and \code{dbl} as defined above each takes in a list and \emph{makes} a list.
+Instead, the CPS version of each operator takes in a list and an additional input \code{k}: this \code{k} is a function that the caller passes in, specifying what it wants to do with each element after the operator's work is done.
+\code{k} is called the \emph{continuation}.
+Let's look at some code:
+\begin{lstlisting}[style=julia]
+function inc(xs, k)
+  for x in xs
+    k(x + 1)
+  end
+end
+\end{lstlisting}
+Now suppose \code{k} is the \code{print} function, then \code{inc} as defined above will add 1 to each number, then print the result.
+Note that nothing is returned, and \code{inc} only does its job (adding 1) then performs what it's told to (apply \code{k}).
+As an exercise, you can try and write down \code{dbl} in CPS style.
+
+But currently each of \code{inc} and \code{dbl} still takes in a list, and there's no obvious way to compose multiple operators.
+To do that, we replace \code{xs} with a ``child'' operator \code{op}:
+\begin{lstlisting}[style=julia]
+inc(op, k) = op(x -> k(x + 1))
+
+dbl(op, k) = op(x -> k(x * 2))
+
+function scan(xs, k)
+  for x in xs
+    k(x)
+  end
+end
+\end{lstlisting}
+Intuitively, \code{inc} now trusts its child \code{op} to do its job, namely, that \code{op} will apply the continuation it receives to each item.
+So instead of iterating over \code{xs}, \code{inc} simply tags the \code{+ 1} step onto the continuation and passes it to \code{op}.
+I've also defined a ``source'' operator \code{scan} that connects the input list to the operators.
+Let's see the code in action.
+\begin{enumerate}
+  \item Start by calling \code{inc(scan(xs), print)}.\footnote{\code{scan(xs)} stands for \code{k -> scan(xs, k)}, i.e., it is the curried application of \code{scan} to \code{xs}. Similarly for \code{inc(scan(xs))} below which curries \code{inc} with \code{scan(xs)}.}
+  \item According to the definition of \code{inc}, this will call \code{scan(xs, x -> print(x + 1))}.
+  \item Plugging in the definition of \code{scan}, this gets us \code{for x in xs; print(x + 1); end}.
+\end{enumerate}
+So chaining together \code{inc} and \code{scan} indeed does what we want!
+Now let's try a longer chain \code{dbl(inc(scan(xs)), print)}:
+\begin{enumerate}
+  \item Expanding \code{dbl} gets us \code{inc(scan(xs), x -> print(x * 2))}.
+  \item Expanding \code{inc} gets us \code{scan(xs, x -> print((x + 1) * 2))}.
+  \item Finally, expanding \code{scan} gets us \code{for x in xs; print((x + 1) * 2); end}.
+\end{enumerate}
+Notice how I used the word \emph{expand}---if we annotate every operator definition with \code{@inline}, the compiler will actually unfold the code as we did above, and an operator chain gets compiled down to a fused loop in the end!
+You can try expanding longer chains like \code{dbl(inc(dbl(inc(scan(xs)))), print)} to get some practice thinking about CPS.
+Julia also has handy tools like \code{@code_typed} that lets you inspect the compiled code, or the aptly named Cthulhu.jl\footnote{\url{https://github.com/JuliaDebug/Cthulhu.jl}} that does that interactively.
+In summary, the example shows that if we define operators modularly with CPS, inlining the definitions will automatically produce tightly fused compiled code.
+
+None of these is really new, and have been known to functional programmers for decades by the name of \emph{deforestation}~\cite{todo}.
+But when implemented in Prela, something incredible happens: \emph{a clean CPS-style interpreter for Prela automagically recovers fast columnar execution when compiled!}
+
+The central design principle behind Prela is ``everything is a \emph{binary} relation''.
+This means Prela maps cleanly to both a logical Entity/Relationship data model, as well as to a columnar physical storage.
+Practically, this means we fully normalize every wide table with $m$ attributes to $m$ binary relations.
+For example, a table \code{movie} with columns \code{ID, year, title} becomes:
+\begin{enumerate}
+  \item The identity relation (which I'll call \code{movie}) over \code{ID} (you can think of this as a unary table over \code{ID});
+  \item A table mapping each \code{ID} to \code{year};
+  \item A table mapping each \code{ID} to \code{title}.
+\end{enumerate}
+But now the issue is, even for a simple \code{SELECT * FROM movie} we need to join together 3 different tables!
+Whereas a column store would simply run:
+\begin{lstlisting}[style=julia]
+for i in 0:n
+  print(id_col[i], year_col[i], title_col[i])
+end
+\end{lstlisting}
+In other words, the column store \emph{co-iterates} the columns in one pass to compute the query.
+
+Let's first look at how Prela used to run this query.
+The most important operator in Prela is the \emph{relation composition} $\rightarrow$, which generalizes function composition the same way relations generalize functions.
+In standard relational algebra: $R \rightarrow S = \pi_{x, z}(R \Join_{R.y = S.y} S)$ where $R$'s schema is over $x$ and $y$, and $S$'s schema is over $y$ and $z$.
+The second most important Prela operator is the \emph{product} $\times$ which takes two binary relations and joins them: $R \times S = R \Join_{R.x = S.x} S$ where $R$'s schema is over $x$, $y$, and $S$'s schema is over $x$ and $z$.
+
+So \code{SELECT * FROM movie} is spelled $\textit{movie} \rightarrow \textit{year} \times \textit{title}$ in Prela.
+Now, this requires first joining \code{year} with \code{title}, whose result is joined with \code{movie}.
+We can make this a bit cheaper if we can assume the primary key \code{ID}s are dense and continuous, in which case we can just store \code{year} as an array of integers and \code{title} as an array of strings; and for \code{ID}s, we only need to store one single number \code{n} which says how many IDs there are.
+But even with this, we still need to do the work to join the tables.
+
+Instead, let's define \emph{compose} and \emph{product} in CPS:
+\begin{lstlisting}[style=julia]
+compose(lhs, rhs, k) =
+  lhs((x, y) -> rhs(y, (z -> k(x, z))))
+
+product(lhs, rhs, x, k) =
+  lhs(x, (y -> rhs(x, (z -> k((y, z))))))
+
+scan_id(n, k) = for i in 0:n; k(i, i); end
+
+probe(col, i, k) = k(col[i])
+\end{lstlisting}
+Let's go over each line carefully.
+Semantically \code{compose} is supposed to return a (binary) relation by composing the \code{lhs} and \code{rhs} relations.
+In CPS, its job is to apply \code{k} to every pair in this composition.
+Its first argument, \code{lhs}, represents a binary relation and applies the given continuation to every pair.
+The \code{rhs} is a little different: it represents a relation that supports \emph{lookup}, i.e., \code{rhs(key, k)} will look up the values associated with \code{key}, then apply \code{k} to each such value.
+Now going back to \code{compose}---we're saying that, for each \code{(x, y)} tuple in the LHS, we will look up \code{y} from the RHS, then for each matching \code{z}, we apply \code{k(x, z)}.
+In loops this will be:
+\begin{lstlisting}[style=julia]
+for (x, y) in lhs
+  for z in rhs[y]
+    k(x, z)
+  end
+end
+\end{lstlisting}
+Which is exactly a hash join and a projection that throws away \code{y}.
+
+Next, \code{product} itself is a relation supporting lookup, and so are its arguments.
+To lookup \code{x} in a product, we first look it up from the \code{lhs} which gets us a bunch of \code{y}s.
+Then for each \code{y}, we now look up \code{x} from the \code{rhs}, getting a bunch of \code{z}s.
+Finally, for each \code{(y, z)} pair, we apply the continuation \code{k((y, z))}.
+In loops:
+\begin{lstlisting}[style=julia]
+for y in lhs[x]
+  for z in rhs[x]
+    k((y, z))
+  end
+end
+\end{lstlisting}
+This is what will happen if you look up \code{x} in $R \Join_{R.x = S.x} S$.
+
+Finally, we have the ``source'' operators \code{scan_id} and \code{probe}.
+\code{scan_id} is \code{scan} but specialized for a dense ID relation where we only store \code{n}: it simply increments \code{i} from 0 to \code{n} and applies \code{k} to \code{(i, i)}.
+\code{probe} represents an input relation that supports looking up a primary key \code{i} and which is backed by a dense vector, so looking up an ID \code{i} simply indexes \code{col[i]} and applies \code{k} to the value.
+
+We're now ready to put everything together and pull the trigger: the Prela query $\textit{movie} \rightarrow \textit{year} \times \textit{title}$ desugars to
+\begin{lstlisting}[style=julia]
+compose(scan_id(n),
+        product(probe(year), probe(title)))
+\end{lstlisting}
+where \code{n} is the number of movies.
+\begin{enumerate}
+  \item Expand \code{compose}:
+\begin{lstlisting}[style=julia]
+scan_id(n, (x, y) ->
+  product(probe(year), probe(title), y,
+          (z -> k(x, z))))
+\end{lstlisting}
+  \item Expand \code{scan_id}:
+\begin{lstlisting}[style=julia]
+for i in 0:n
+  product(probe(year), probe(title), i,
+          (z -> k(i, z)))
+end
+\end{lstlisting}
+  \item Expand \code{product}:
+\begin{lstlisting}[style=julia]
+for i in 0:n
+  probe(year, i, (y ->
+    probe(title, i, (z -> k(i, (y, z))))))
+end
+\end{lstlisting}
+  \item Expand \code{probe}:
+\begin{lstlisting}[style=julia]
+for i in 0:n
+  k(i, (year[i], title[i]))
+end
+\end{lstlisting}
+\end{enumerate}
+And taking \code{k = print}, we finally have:
+\begin{lstlisting}[style=julia]
+for i in 0:n
+  print(i, (year[i], title[i]))
+end
+\end{lstlisting}
+Spectacular!!
+
+To keep the examples small, I've made several simplifications.
+The actual Prela implementation defines two methods \code{drive} and \code{probe} for each operator which fire depending on how the operator is accessed---scanned or probed.
+But that's pretty much it, and the complete source is around 1000 lines of Julia code in a single file, supporting select, project, join, groupby, aggregation, CTEs, UDFs, and with performance matching DuckDB on TPC-H and Join Order Benchmark.
+I should note that the performance numbers are riding on lots of assumptions though, the strongest ones being:
+\begin{itemize}
+  \item Currently I don't care about compile time, and Julia does take some time to JIT the queries;
+  \item The engine aggressively takes advantage of the fact that PKs are dense in both TPC-H and JOB, which may or may not hold in the real world.
+\end{itemize}
+Nevertheless, the CPS approach cleanly separates the responsibility of the data engine---which is to map queries to efficient code in some target language---and the responsibility of the compiler which is to produce fast code quickly, and we see there's a lot of room for the compiler to improve.
+The assumption that PKs are dense can also be relaxed with the help of B-trees, bitmap filters, and other data structures.
+
+But perhaps the biggest strength of the CPS style is that it makes Prela \emph{extensible}, as users can write their own operator in a natural way with a few lines of code, with the assurance that it will be compiled and fused with the rest of the query for efficient execution.
+
+\section{Conclusion}
+In this tutorial, we have implemented a simple prototype of the Prela query language in Python, and also improved its performance using continuation-passing style. 
+We hope the reader will now feel more confident to build their own query language {\em and understand the implementation}. 
+Prela is a early-stage research prototype, and we welcome anyone passionate about query languages to contribute to its design and development. 
 
 \end{document}
