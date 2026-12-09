@@ -1,0 +1,87 @@
+\expandafter\def\csname ver@hyperxmp.sty\endcsname{}
+\documentclass[sigconf,screen,review]{acmart}
+
+\title{Let's Build a Query Language in 1.5h!}
+
+\author{Yisu Remy Wang}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Computer Science}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+\author{Paul Talma}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Philosophy}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+  
+\begin{abstract}
+This tutorial introduces Prela, a new query language designed to be simple. 
+In fact, the language is so simple, that someone following the tutorial will be able to build a fully functioning prototype in 1.5h! 
+The key ingredient to this simplicity is {\em compositionality}: we will see how a small set of operators can work together to express complex queries. 
+We will conclude the session by building a {\em query compiler} using a beautiful idea from functional programming---continuation-passing style. 
+\end{abstract}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+
+\paragraph{Relevance to the community}
+The design and implementation of query languages is a central topic in data management research. 
+While SQL has dominated data management systems for the past 50 years, advancements in code-generating AI brings unique opportunities to experiment with new languages. 
+Prela is designed from ground-up to be both easy to read/write and easy to implement. 
+We hope Prela will empower everyone to build their own tools for their domain-specific data management needs. 
+
+\paragraph{Intended Audience}
+The tutorial is designed for anyone who is curious to experiment with new query languages---to learn new ones, or to build their own. 
+No prerequisite knowledge is assumed beyond basic familiarity with Python, although basic knowledge of relational databases and SQL can come in handy. 
+
+\paragraph{Hardware/Software Requirements}
+The attendees can follow along on any laptop with access to a Python interpreter. 
+
+\paragraph{Learning Outcomes}
+A tutorial attendee will be able to:
+\begin{itemize}
+  \item Understand the semantics of Prela's core operators;
+  \item Write queries in Prela; 
+  \item Implement a toy version of Prela in their favorite language; 
+  \item Use continuation-passing style to optimize their code. 
+\end{itemize}
+
+\paragraph{Related Presentations} 
+A short paper on Prela will appear at CIDR 2026, where the presentation will be a conventional research-style talk. 
+This tutorial is hands-on, and dives straight into the inner workings of the query language. 
+
+\paragraph{Tutorial Structure}
+The tutorial lasts 1.5h, structured as follows: 
+% 
+\begin{itemize}
+  \item An example query in Prela (Section~\ref{sec:example}): 5 min
+  \item Data model of Prela (Section~\ref{sec:model}): 5 min
+  \item Implementation of basic operators (Section~\ref{sec:semantics}): 40 min
+  \item Performance optimization (Section~\ref{sec:optimization}): 40 min
+\end{itemize}
+
+\section{An Example Query in Prela}\label{sec:example}
+
+\section{Data Model}\label{sec:model}
+
+\section{Language Semantics}\label{sec:semantics}
+
+\section{Performance Optimization}\label{sec:optimization}
+
+\section{Presenters}
+A very brief biography of the proposed presenter(s), along with contact information and a declaration of the parts of the tutorial that each presenter will contribute to the on-site tutorial presentation at the conference. 
+
+\smallskip\noindent \textbf{Yisu Remy Wang} is an Assistant Professor at the Computer Science Department at UCLA. 
+His work on databases and programming languages has received numerous awards from SIGMOD, PODS, OOPSLA, and POPL. 
+
+
+
+
+
+\end{document}
