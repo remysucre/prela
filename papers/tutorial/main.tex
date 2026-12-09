@@ -1,6 +1,63 @@
 \expandafter\def\csname ver@hyperxmp.sty\endcsname{}
 \documentclass[sigconf,screen,review]{acmart}
 
+\usepackage{listings}
+
+\definecolor{CodeKeyword}{HTML}{D73A49}
+\definecolor{CodeFunction}{HTML}{4B69C6}
+\definecolor{CodeString}{HTML}{298E0D}
+\definecolor{CodeComment}{HTML}{8A8A8A}
+
+\lstdefinelanguage{Prela}{
+  sensitive=true,
+  morekeywords=[1]{where,Rel,with,and,s,eq,select,gt,lt,filt,reduce,fold,fold_flat,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
+  morekeywords=[2]{class,def,for,in,let,fn,if,else,match,return,mut,move,true,false},
+  morecomment=[l]{//},
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+      
+\lstdefinelanguage{JSON}{
+  sensitive=true,
+  morekeywords={true,false,null},
+  morestring=[b]",
+  moredelim=[is][\color{CodeFunction}]{@}{@},
+}
+
+\lstdefinestyle{json}{
+  language=JSON,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{CodeKeyword}\bfseries,
+  stringstyle=\color{CodeString},
+  columns=flexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+}
+
+\lstdefinestyle{prela}{
+  language=Prela,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeFunction}\bfseries},
+  keywordstyle=[2]{\color{CodeKeyword}\bfseries},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+}
+
+\lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
+
+\newcommand{\code}{\lstinline[style=prela]}
+
+\newenvironment{reltable}[1]
+  {\begingroup\setlength{\arrayrulewidth}{0.5pt}\setlength{\tabcolsep}{4pt}%
+   \renewcommand{\arraystretch}{0.95}\begin{tabular}{#1}\hline}
+  {\\\hline\end{tabular}\endgroup}
+\newcommand{\headergap}{\\\hline\noalign{\vskip 2pt}\hline}
+
 \title{Let's Build a Query Language in 1.5h!}
 
 \author{Yisu Remy Wang}
@@ -23,38 +80,24 @@
 This tutorial introduces Prela, a new query language designed to be simple. 
 In fact, the language is so simple, that someone following the tutorial will be able to build a fully functioning prototype in 1.5h! 
 The key ingredient to this simplicity is {\em compositionality}: we will see how a small set of operators can work together to express complex queries. 
-We will conclude the session by building a {\em query compiler} using a beautiful idea from functional programming---continuation-passing style. 
+We will conclude the session by building a {\em query compiler} using a beautiful idea from functional programming---continuation-passing style programming. 
 \end{abstract}
 
 \begin{document}
 \maketitle
 \section{Introduction}
 
-\paragraph{Relevance to the community}
-The design and implementation of query languages is a central topic in data management research. 
-While SQL has dominated data management systems for the past 50 years, advancements in code-generating AI brings unique opportunities to experiment with new languages. 
-Prela is designed from ground-up to be both easy to read/write and easy to implement. 
-We hope Prela will empower everyone to build their own tools for their domain-specific data management needs. 
+Over the past 50 years, countless programming languages have come and gone, and programming language design has grown into a fertile field of innovation, leading to diverse paradigms like functional, object-oriented, static, dynamic, untyped, typed, etc.
+In contrast, the world of database query languages appears frozen in the past: the great majority of developers know no other query language than SQL, as evident in the absence of contenders in the top 20 of the TIOBE index~\cite{todo}.
+Apart from the cost of learning a new language, this inertia also comes from the difficulty in migrating to a new data management system.
+However, we believe these a no longer insurmountable barriers, thanks to how modern AI greatly smoothes the learning curve of new languages, as well as challenges in database migration.
+We argue there is no better time than now to experiment with new query languages.
 
-\paragraph{Intended Audience}
-The tutorial is designed for anyone who is curious to experiment with new query languages---to learn new ones, or to build their own. 
-No prerequisite knowledge is assumed beyond basic familiarity with Python, although basic knowledge of relational databases and SQL can come in handy. 
-
-\paragraph{Hardware/Software Requirements}
-The attendees can follow along on any laptop with access to a Python interpreter. 
-
-\paragraph{Learning Outcomes}
-A tutorial attendee will be able to:
-\begin{itemize}
-  \item Understand the semantics of Prela's core operators;
-  \item Write queries in Prela; 
-  \item Implement a toy version of Prela in their favorite language; 
-  \item Use continuation-passing style to optimize their code. 
-\end{itemize}
-
-\paragraph{Related Presentations} 
-A short paper on Prela will appear at CIDR 2026, where the presentation will be a conventional research-style talk. 
-This tutorial is hands-on, and dives straight into the inner workings of the query language. 
+In this tutorial, we will go on an adventure with Prela, a new query language designed from the ground-up.
+Like many query languages, Prela is designed to be easy to read and write; but it is also uniquely designed to be easy to implement.
+In the age of code abundance, more and more people are empowered to build their own tools.
+Built around a set of simple, compositional primitives, Prela can be molded into any shape to meet domain-specific data management needs, all the while remaining understandable and controllable to the user. 
+To demonstrate the simplicity of Prela, we will build a fully working prototype from scratch. 
 
 \paragraph{Tutorial Structure}
 The tutorial lasts 1.5h, structured as follows: 
@@ -66,22 +109,305 @@ The tutorial lasts 1.5h, structured as follows:
   \item Performance optimization (Section~\ref{sec:optimization}): 40 min
 \end{itemize}
 
-\section{An Example Query in Prela}\label{sec:example}
+\paragraph{Relevance to the community}
+The design and implementation of query languages is a central topic in data management research. 
+While SQL has dominated data management systems for the past 50 years, advancements in code-generating AI brings unique opportunities to experiment with new languages. 
+Prela is designed from ground-up to be both easy to read/write and easy to implement. 
+We hope Prela will empower everyone to build their own tools for their domain-specific data management needs. 
 
-\section{Data Model}\label{sec:model}
+\paragraph{Intended Audience}
+The tutorial is designed for anyone who is curious to experiment with new query languages---to learn new ones, or to build their own. 
+No prerequisite knowledge is assumed beyond familiarity with Python, although basic knowledge of relational databases and SQL can come in handy. 
 
-\section{Language Semantics}\label{sec:semantics}
+\paragraph{Hardware/Software Requirements}
+The attendees can follow along on any device with access to a Python interpreter. 
 
-\section{Performance Optimization}\label{sec:optimization}
+\paragraph{Learning Outcomes}
+A tutorial attendee will be able to:
+\begin{itemize}
+  \item Understand the semantics of Prela's core operators;
+  \item Write queries in Prela; 
+  \item Implement a toy version of Prela in their favorite language; 
+  \item Use continuation-passing style to optimize their code. 
+\end{itemize}
 
-\section{Presenters}
-A very brief biography of the proposed presenter(s), along with contact information and a declaration of the parts of the tutorial that each presenter will contribute to the on-site tutorial presentation at the conference. 
+\paragraph{Related Presentations} 
+A short paper on Prela will appear at CIDR 2026~\cite{todo}, where the presentation will be a conventional research-style talk. 
+This tutorial is hands-on, and dives straight into the inner workings of the query language. 
 
-\smallskip\noindent \textbf{Yisu Remy Wang} is an Assistant Professor at the Computer Science Department at UCLA. 
+\paragraph{Presenters}
+% A very brief biography of the proposed presenter(s), along with contact information and a declaration of the parts of the tutorial that each presenter will contribute to the on-site tutorial presentation at the conference. 
+% 
+\textbf{Yisu Remy Wang} is an Assistant Professor at the Computer Science Department at UCLA. 
 His work on databases and programming languages has received numerous awards from SIGMOD, PODS, OOPSLA, and POPL. 
 
+\begin{figure}[t]
+\begin{lstlisting}[columns=flexible]
+movie.where(company.s(country).eq("[us]") &
+            keyword.eq("character-name-in-title"))
+     .select(title & cast.s(person).s(alias).s(text))
+\end{lstlisting}
+\begin{lstlisting}[style=json]
+{ @"movie"@: {
+    @"title"@: "Being John Malkovich",
+    @"company"@: [{ @"name"@: "Gramercy Pictures",
+                  @"country"@: "[us]" }],
+    @"keyword"@: ["character-name-in-title",
+                "surrealism"],
+    @"cast"@: [{ @"person"@: {
+                 @"name"@: "Malkovich, John",
+                 @"alias"@: [{ @"text"@: "J. Malkovich" }] } }] } }
+\end{lstlisting}
+\caption{JOB query 16b in Prela (top), and an imaginary \code{movie} object (bottom).}\label{fig:query}
+\end{figure}
+
+\section{An Example Query in Prela}\label{sec:example}
+Figure~\ref{fig:query} shows query 16b from the Join Order Benchmark in Prela.
+Although the underlying data model of Prela is based on (binary) relations, a good way to think about the query is to pretend there are \code{movie} objects with fields \code{company}, \code{keyword}, \code{title}, and \code{cast}, where a \code{company} object has its own field \code{country}, and similar for \code{cast}, \code{person}, and \code{alias}. 
+The bottom of Figure~\ref{fig:query} shows such an object; note that each movie can have multiple companies, keywords, and cast members. 
+The example query looks for movies produced by American companies with a character name in its title, then outputs the movie title together with the alias for each cast member. 
+
+There are several distinctive features of our example query.
+First, joins are {\em implicit}: \code{movie}, \code{company}, \code{keyword}, and \code{cast} are all different tables, yet there is no explicit join clause specifying the join attributes.
+In fact, the differences between a table and an attribute is blurred---\code{company} appears to stand in for both the {\em company} attribute of the {\em movie} table, as well as the {\em company} table itself. 
+Second, the \code{&} operator appears to bear different meanings depending on the context it's used: within a \code{.where} clause it means ``boolean conjunction'', whereas within a \code{.select} clause it means ``output both of these attributes''.
+Finally, operators freely compose: the \code{.s} operator is in fact a short hand for \code{.select}, and as shown in the example, it can appear as an operand of the \code{&} operator which in turn can be nested inside of another \code{.select}. 
+One final surprise is revealed when the reader realizes the example query is in fact Python code---\code{move}, \code{company}, \code{country}, etc., are regular Python variables, and \code{.where}, \code{.select}, \code{.eq} are Python methods. 
+Indeed, Prela is better described as a {\em library of query combinators} instead of a standalone query language. 
+This design saves the implementor from writing a dedicated parser for Prela, and also allows users to stay inside their favorite programming language and leverage existing IDE tooling like syntax highlights, type inference, jump-to-definition, etc. 
+We have experimented with porting Prela to 8 different languages including Python, Julia, Rust, Zig, Lua, Haskell, Scala, and Lisp, and there is an independent port of Prela to TypeScript~\cite{todo}. 
+
+In the next few sections, we will explain the semantics of Prela in detail by implementing its core operators.
+We will start by showing how Prela represents data. 
+
+\begin{figure}
+\centering
+\begin{reltable}{|c|c|c|}
+ID & title & year \headergap
+0& The Godfather & 1972 \\\hline
+1 & Seven Samurai & 1954 \\\hline
+2 & Casablanca & 1942
+\end{reltable}
+
+\vspace{0.6em}
+\begin{reltable}{|c|c|}
+ID & \# \headergap
+0 & 0 \\\hline 1 & 1 \\\hline 2 & 2
+\end{reltable}\hspace{2.5pt}%
+\begin{reltable}{|c|c|}
+\# & title \headergap
+0 & The Godfather \\\hline 1 & Seven Samurai \\\hline 2 & Casablanca
+\end{reltable}\hspace{2.5pt}%
+\begin{reltable}{|c|c|}
+\# & year \headergap
+0 & 1972 \\\hline 1 & 1954 \\\hline 2 & 1942
+\end{reltable}
+\caption{A table of movies (top) and its decomposition (bottom)}\label{fig:movie}
+\Description{A three-column movie table with ID, title, and year, and below it three two-column tables mapping ID to row number and row number to title and year.}
+\end{figure}
+
+\section{Data Model}\label{sec:model}
+The key idea behind Prela is the following observation: although Codd's relational model~\cite{todo} is centered around relations with arbitrarily many attributes, modern abstractions both at the high level (Entity/Relationship~\cite{todo}) and the low level (columnar/key-value stores~\cite{todo}) are better modeled with {\em binary} relations.
+The algebraic foundation of Prela is an old formalism of binary relations called Tarski's Algebra of Relations~\cite{todo} whose prototype dates back to the 19th century in the works of De Morgan and Peirce~\cite{todo}.
+In this tutorial we will forgo the formalism and demonstrate the main ideas by examples.
+
+In Prela, every ``wide table'' of $k$ columns is decomposed into $k$ relations, each over 2 columns.
+For example, consider the table of movies in Figure~\ref{fig:movie}.
+After decomposition, it becomes 3 binary relations mapping the row number to the corresponding value in each column. 
+For simplicity, we use primary key values that coincide with the row numbers.
+In Python, we write the three relations from Figure~\ref{fig:movie} as:
+% 
+\begin{lstlisting}
+movie = Rel([(0, 0), (1, 1), (2, 2)])
+title = Rel([(0, "The Godfather"), (1, "Seven Samurai"),
+             (2, "Casablanca"   )])
+year  = Rel([(0, 1972), (1, 1954), (2, 1942)])
+\end{lstlisting}
+% 
+where \code{Rel} wraps each list in a new type so that we can define the Prela operators as methods on that type:
+%
+\begin{lstlisting}
+class Rel:
+    def __init__(self, pairs: list):
+        self.pairs = pairs
+
+    def select(self, other):
+        r = self.pairs
+        s = other.pairs
+        return Rel(select(r, s))
+
+    def s(self, other):
+        return self.select(other)
+
+    def where(self, other):
+        r = self.pairs
+        s = other.pairs
+        return Rel(where(r, s))
+
+    def eq(self, v):
+        return Rel(eq(self.pairs, v))
+
+    def __and__(self, other):
+        return Rel(and_(self.pairs, other.pairs))
+\end{lstlisting}
+%
+Each method simply forwards to an operator we will implement in Section~\ref{sec:semantics}.
+Note the \code{__and__} method overloads the \code{&} operator. 
+
+The motivation for focusing on binary relations is that they generalize functions. 
+Functions are powerful because they {\em compose}, making them the building blocks of programs. 
+A function maps every input to a unique output, where as a binary relation can map an input to multiple different outputs. 
+In a sense, a binary relation can be viewed as a {\em nondeterministic} function, and we can compose them just like how we compose functions.
+
+That is all very abstract, so let's go back to our examples. 
+To keep things simple, we will focus on relations mapping every input to exactly one output, i.e., they all happen to be functions. 
+``Calling'' a relation then boils down to turning that relation into a dictionary and looking up the value:
+% 
+\begin{lstlisting}
+print(dict(movie)[0], dict(title)[0], dict(year)[0])
+# 0 The Godfather 1972
+\end{lstlisting}
+
+\section{Language Semantics}\label{sec:semantics}
+We're now ready to introduce the first and most important operator in Prela, the relation composition.
+Function composition works by applying one function first, then applying the other one to the output.
+The composition of two relations \code{r} and \code{s} is itself a relation, first mapping \code{x} with \code{r} to get some \code{y}, then mapping \code{y} with \code{s} for the final ``output''.
+This can be implemented by turning \code{s} into a dictionary \code{d}, iterating the \code{(x, y)} pairs in \code{r}, and finally outputting \code{(x, d[y])} if \code{y} is found in \code{d}:
+\begin{lstlisting}
+def select(r, s):
+  d = dict(s)
+  return [ (x, d[y]) for x, y in r if y in d ]
+\end{lstlisting}
+Using our example, the query below composes \code{movie} with \code{title} to get a relation mapping each movie ID to its title:
+\begin{lstlisting}
+print(movie.select(title))
+# 0, The Godfather
+# 1, Seven Samurai
+# 2, Casablanca
+\end{lstlisting}
+
+The power of composition really shows when we chain together multiple \code{.select} calls.
+Suppose we add a foreign key column \code{company} to the \code{movie} table, mapping each movie to its production company, and another table for movie companies with columns ID, name, and country, as shown in Figure~\ref{fig:company}.
+Decomposing the same way gives us four more relations:
+\begin{lstlisting}
+company = Rel([(0, 0), (1, 1), (2, 2)])
+id2row  = Rel([(0, 0), (1, 1), (2, 2)])
+name    = Rel([(0, "Paramount"), (1, "Toho"),
+               (2, "Warner Bros.")])
+country = Rel([(0, "[us]"), (1, "[jp]"), (2, "[us]")])
+\end{lstlisting}
+
+\begin{figure}
+\centering
+\begin{reltable}{|c|c|c|}
+ID & \ldots & company \headergap
+0  & \ldots & 0 \\\hline
+1  & \ldots & 1 \\\hline
+2  & \ldots & 2
+\end{reltable}\hspace{1.5em}%
+\begin{reltable}{|c|c|c|}
+ID & name & country \headergap
+0 & Paramount & [us] \\\hline
+1 & Toho & [jp] \\\hline
+2 & Warner Bros. & [us]
+\end{reltable}
+\caption{The \code{movie} table with a foreign key column \code{company} (left), and a table of movie companies (right)}\label{fig:company}
+\Description{A movie table with ID, title, year, and company columns, and a company table with ID, name, and country columns.}
+\end{figure}
+
+Then, we can find the country of a movie's production company by a chain of \code{.select} calls, where we abbreviate with \code{.s}:
+\begin{lstlisting}
+print(movie.s(company).s(id2row).s(country))
+# 0, [us]
+# 1, [jp]
+# 2, [us]
+\end{lstlisting}
+Because joining via a foreign key almost always requires ``resolving'' an ID to a row, Prela automatically inserts that step so one can write the following,\footnote{Here we cheat by using the row numbers as company IDs.} which reads just like ``a movie's company's country'':
+\begin{lstlisting}
+print(movie.s(company).s(country))
+\end{lstlisting}
+This is also what happened in \code{cast.s(person).s(alias).s(text)} on the last line of the query in Figure~\ref{fig:query}.
+
+So far every query has returned a single column of values.
+To select \emph{multiple} attributes, we introduce the \code{&} operator.
+Where \code{.select} matches the second column of \code{r} against the first column of \code{s}, \code{&} joins \code{r} and \code{s} on the first column of \emph{both}, then pairs up their second columns:
+\begin{lstlisting}
+def and_(r, s):
+  d = dict(s)
+  return [ (x, (y, d[x])) for x, y in r if x in d ]
+\end{lstlisting}
+So \code{title & year} maps every movie row to both of its attributes at once:
+\begin{lstlisting}
+print(title & year)
+# 0, ('The Godfather', 1972)
+# 1, ('Seven Samurai', 1954)
+# 2, ('Casablanca', 1942)
+\end{lstlisting}
+Note that the result is still a binary relation: \code{&} simply nests the values into a tuple.
+That means we can keep composing it like any other relation, which is how a query returns more than one column:
+\begin{lstlisting}
+print(movie.select(title & year))
+\end{lstlisting}
+
+Next, we need a way to say \emph{which} rows we want.
+The predicate \code{.eq(v)} filters a relation, keeping only the pairs whose second column equals \code{v}:
+\begin{lstlisting}
+def eq(r, v):
+  return [ (x, y) for x, y in r if y == v ]
+\end{lstlisting}
+On its own, \code{.eq} only narrows the relation it is applied to.
+The query below still maps company rows to countries, just no longer all of them:
+\begin{lstlisting}
+print(company.s(country).eq("[us]"))
+# 0, [us]
+# 2, [us]
+\end{lstlisting}
+Finally, the \emph{restriction} operator \code{.where} takes a predicate like the one above and filters another relation with it:
+\begin{lstlisting}
+def where(r, s):
+  d = dict(s)
+  return [ (x, y) for x, y in r if y in d ]
+\end{lstlisting}
+Handing our predicate to \code{.where} turns it into a filter on movies:
+\begin{lstlisting}
+print(movie.where(company.s(country).eq("[us]")))
+# 0, 0
+# 2, 2
+\end{lstlisting}
+This reads right off the code: ``movies where the company's country is [us]''.
+
+The query is getting long, so let's refactor it:
+\begin{lstlisting}
+american = company.s(country).eq("[us]")
+print(movie.where(american))
+\end{lstlisting}
+Did we just create a common table expression (CTE) with a plain Python variable?
+Yes! This is possible because Prela queries are made up of operators, and every subexpression is a valid query.
+
+How do we have multiple conditions?
+A happy accident is that, because \code{&} joins its arguments, it doubles as logical conjunction once nested inside a \code{.where}:
+\begin{lstlisting}
+print(movie.where(american & year.eq(1942)))
+# 2, 2
+\end{lstlisting}
+Only Casablanca is American \emph{and} from 1942.
+Putting it all together, \code{.select} then fetches whatever columns we want to see for the movies that survived the filter:
+\begin{lstlisting}
+print(movie.where(american & year.eq(1942))
+           .select(title & year))
+# 2, ('Casablanca', 1942)
+\end{lstlisting}
+We can even push the predicate into the \code{.select} clause for a cleaner query:
+\begin{lstlisting}
+print(movie.where(american)
+           .select(title & year.eq(1942)))
+\end{lstlisting}
+
+And that's pretty much the whole language!
+Prela also supports grouping, aggregation, and other common operators; we refer the reader to our paper~\cite{todo} for more details.
+As an exercise, the reader can try to define the remaining relations (\code{keyword}, \code{cast}, \code{person}, \code{alias}, and \code{text}) so that the query in Figure~\ref{fig:query} runs.
 
 
-
+\section{Performance Optimization}\label{sec:optimization}
 
 \end{document}
