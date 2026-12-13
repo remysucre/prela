@@ -285,8 +285,8 @@ print(dict(movie)[0], dict(title)[0], dict(year)[0])
 
 \section{Language Semantics}\label{sec:semantics}
 We're now ready to introduce the first and most important operator in Prela, the relation composition.
-Function composition works by applying one function first, then applying the other one to the output.
-The composition of two relations \code{r} and \code{s} is itself a relation, first mapping \code{x} with \code{r} to get some \code{y}, then mapping \code{y} with \code{s} for the final ``output''.
+Function composition works by applying one function first, then applying the other one to the output; the composition of two functions is a function.
+Likewise, the composition of two relations \code{r} and \code{s} is itself a relation, first mapping \code{x} under \code{r} to get some \code{y}, then mapping \code{y} under \code{s} for the final ``output''.
 This can be implemented by turning \code{s} into a dictionary \code{d}, iterating the \code{(x, y)} pairs in \code{r}, and finally outputting \code{(x, d[y])} if \code{y} is found in \code{d}:
 \begin{lstlisting}
 def select(r, s):
