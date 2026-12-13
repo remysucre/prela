@@ -332,7 +332,7 @@ ID & name & country \headergap
 \Description{A movie table with ID, title, year, and company columns, and a company table with ID, name, and country columns.}
 \end{figure}
 
-Then, we can find the country of a movie's production company by a chain of \code{.select} calls, where we abbreviate with \code{.\ss}:
+Then, we can find the country of a movie's production company by a chain of \code{.select} calls, which we abbreviate with \code{.\ss}:
 \begin{lstlisting}
 print(movie.\ss(company).\ss(id2row).\ss(country))
 # 0, [us]
