@@ -373,7 +373,7 @@ The predicate \code{.eq(v)} filters a relation, keeping only the pairs whose sec
 def eq(r, v):
   return [ (x, y) for x, y in r if y == v ]
 \end{lstlisting}
-On its own, \code{.eq} only narrows the relation it is applied to.
+\code{.eq} narrows the relation it is applied to.
 The query below still maps company rows to countries, just no longer all of them:
 \begin{lstlisting}
 print(company.\ss(country).eq("[us]"))
@@ -381,6 +381,11 @@ print(company.\ss(country).eq("[us]"))
 # 2, [us]
 \end{lstlisting}
 Finally, the \emph{restriction} operator \code{.where} takes a predicate like the one above and filters another relation with it:
+% TODO: slightly confusing, since .where takes a _relation_, not a _predicate_. But the idea is that .where allows us to use relations as predicates, in a sense.
+% So I propose the following:
+% Finally, the restriction operator .with allows us to use a relation as a predicate.
+% `where(r, s)` filters the rows of r, retaining those whose second column is a key of s/appears in s
+% We can now treat our relation `company.s(country).eq("[us]")` as a predicate of `movie`:
 \begin{lstlisting}
 def where(r, s):
   d = dict(s)
