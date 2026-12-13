@@ -340,6 +340,7 @@ print(movie.\ss(company).\ss(id2row).\ss(country))
 # 2, [us]
 \end{lstlisting}
 Because joining via a foreign key almost always requires ``resolving'' an ID to a row, Prela automatically inserts that step so one can write the following,\footnote{Here we cheat by using the row numbers as company IDs.} which reads just like ``a movie's company's country'':
+% TODO: replace footnote with "Here we simulate this resolution by assuming ID == row."? I didn't understand the "cheating" point at first.
 \begin{lstlisting}
 print(movie.\ss(company).\ss(country))
 \end{lstlisting}
