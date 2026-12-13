@@ -30,13 +30,46 @@ sqlstorm/rust/target/
 
 tmp
 
-# paper/tex
+# tex
 *.bbl
-paper/tex/*.aux
-paper/tex/*.blg
-paper/tex/*.fdb*
-paper/tex/*.fls
-paper/tex/*.log
-paper/tex/*.out
-paper/tex/*.fdb
-
+*.log
+*.out
+*.fls
+*.aux
+*.fdb*
+*.blg
+*.toc
+*.lof
+*.lot
+*.bcf
+*.run.xml
+*.synctex.gz
+*.synctex(busy)
+*.dvi
+*.xdv
+*.nav
+*.snm
+*.vrb
+*.idx
+*.ilg
+*.ind
+*.glo
+*.gls
+*.glg
+*.ist
+*.acn
+*.acr
+*.alg
+*.loa
+*.lol
+*.thm
+*.listing
+*.pyg
+_minted*/
+*.figlist
+*.makefile
+*.auxlock
+*-blx.bib
+*.nlo
+*.nls
+*.spl
