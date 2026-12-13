@@ -288,6 +288,8 @@ We're now ready to introduce the first and most important operator in Prela, the
 Function composition works by applying one function first, then applying the other one to the output; the composition of two functions is a function.
 Likewise, the composition of two relations \code{r} and \code{s} is itself a relation, first mapping \code{x} under \code{r} to get some \code{y}, then mapping \code{y} under \code{s} for the final ``output''.
 This can be implemented by turning \code{s} into a dictionary \code{d}, iterating the \code{(x, y)} pairs in \code{r}, and finally outputting \code{(x, d[y])} if \code{y} is found in \code{d}:
+% TODO: note the similarity with hash join?
+% fyi, good ref on python dict implementation: https://stackoverflow.com/questions/327311/how-are-pythons-built-in-dictionaries-implemented/44509302#44509302
 \begin{lstlisting}
 def select(r, s):
   d = dict(s)
