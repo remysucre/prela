@@ -414,7 +414,7 @@ print(movie.where(american & year.eq(1942)))
 # 2, 2
 \end{lstlisting}
 Only Casablanca is American \emph{and} from 1942.
-Putting it all together, \code{.select} then fetches whatever columns we want to see for the movies that survived the filter:
+Putting it all together, we use \code{.select} to fetch whatever columns we want to see for the movies that survived the filter:
 \begin{lstlisting}
 print(movie.where(american & year.eq(1942))
            .select(title & year))
