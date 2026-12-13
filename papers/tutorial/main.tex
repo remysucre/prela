@@ -10,7 +10,7 @@
 
 \lstdefinelanguage{Prela}{
   sensitive=true,
-  morekeywords=[1]{where,Rel,with,and,s,eq,select,gt,lt,filt,reduce,fold,fold_flat,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
+  morekeywords=[1]{where,Rel,with,and,eq,select,gt,lt,filt,reduce,fold,fold_flat,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between},
   morekeywords=[2]{class,def,for,in,let,fn,if,else,match,return,mut,move,true,false},
   morecomment=[l]{//},
   morecomment=[l]{\#},
@@ -46,6 +46,7 @@
   keepspaces=true,
   upquote=true,
   showstringspaces=false,
+  literate={\\ss}{{{\color{CodeFunction}\bfseries s}}}1,
 }
 
 \lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
@@ -157,9 +158,9 @@ His work on databases and programming languages has received numerous awards fro
 
 \begin{figure}[t]
 \begin{lstlisting}[columns=flexible]
-movie.where(company.s(country).eq("[us]") &
+movie.where(company.\ss(country).eq("[us]") &
             keyword.eq("character-name-in-title"))
-     .select(title & cast.s(person).s(alias).s(text))
+     .select(title & cast.\ss(person).\ss(alias).\ss(text))
 \end{lstlisting}
 \begin{lstlisting}[style=json]
 { @"movie"@: {
@@ -250,7 +251,7 @@ class Rel:
         s = other.pairs
         return Rel(select(r, s))
 
-    def s(self, other):
+    def \ss(self, other):
         return self.select(other)
 
     def where(self, other):
@@ -329,18 +330,18 @@ ID & name & country \headergap
 \Description{A movie table with ID, title, year, and company columns, and a company table with ID, name, and country columns.}
 \end{figure}
 
-Then, we can find the country of a movie's production company by a chain of \code{.select} calls, where we abbreviate with \code{.s}:
+Then, we can find the country of a movie's production company by a chain of \code{.select} calls, where we abbreviate with \code{.\ss}:
 \begin{lstlisting}
-print(movie.s(company).s(id2row).s(country))
+print(movie.\ss(company).\ss(id2row).\ss(country))
 # 0, [us]
 # 1, [jp]
 # 2, [us]
 \end{lstlisting}
 Because joining via a foreign key almost always requires ``resolving'' an ID to a row, Prela automatically inserts that step so one can write the following,\footnote{Here we cheat by using the row numbers as company IDs.} which reads just like ``a movie's company's country'':
 \begin{lstlisting}
-print(movie.s(company).s(country))
+print(movie.\ss(company).\ss(country))
 \end{lstlisting}
-This is also what happened in \code{cast.s(person).s(alias).s(text)} on the last line of the query in Figure~\ref{fig:query}.
+This is also what happened in \code{cast.\ss(person).\ss(alias).\ss(text)} on the last line of the query in Figure~\ref{fig:query}.
 
 So far every query has returned a single column of values.
 To select \emph{multiple} attributes, we introduce the \code{&} operator.
@@ -372,7 +373,7 @@ def eq(r, v):
 On its own, \code{.eq} only narrows the relation it is applied to.
 The query below still maps company rows to countries, just no longer all of them:
 \begin{lstlisting}
-print(company.s(country).eq("[us]"))
+print(company.\ss(country).eq("[us]"))
 # 0, [us]
 # 2, [us]
 \end{lstlisting}
@@ -384,7 +385,7 @@ def where(r, s):
 \end{lstlisting}
 Handing our predicate to \code{.where} turns it into a filter on movies:
 \begin{lstlisting}
-print(movie.where(company.s(country).eq("[us]")))
+print(movie.where(company.\ss(country).eq("[us]")))
 # 0, 0
 # 2, 2
 \end{lstlisting}
@@ -392,7 +393,7 @@ This reads right off the code: ``movies where the company's country is [us]''.
 
 The query is getting long, so let's refactor it:
 \begin{lstlisting}
-american = company.s(country).eq("[us]")
+american = company.\ss(country).eq("[us]")
 print(movie.where(american))
 \end{lstlisting}
 Did we just create a common table expression (CTE) with a plain Python variable?
