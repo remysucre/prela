@@ -4,38 +4,33 @@
 // this file reuses.
 //
 // The entities and field names are job_schema.rs's, so that queries.rs's 113
-// queries read the same over the files. Most fields are one file column, as
-// in fileSchema.rs (`Movie.title` is title.parquet's `id -> title`).
+// queries read the same over the files.
 //
-// Lookups: job_schema has string columns that no single file holds. regen
-// built them by joining a code column to its lookup table: `Movie.kind` is
-// title's `kind_id`, looked up in kind_type. Here those fields are the two
-// ColumnRefs composed (`Lookup`), which `.load()` reads as any other Compose:
+// Every key is a physical row of its file. A field is one of:
+//   - a ColumnRef: this file's row -> a value read from one column
+//     (`Movie.title` is title.parquet's row -> `title`);
+//   - a JumpColumn: a foreign key, this file's row -> rows of another file,
+//     joined in memory over two cached RowIndexes (`Movie.company` is
+//     title row -> movie_companies rows, through title.id = movie_id);
+//   - a Lookup: a JumpColumn to a lookup table, then a ColumnRef there:
 //
-//     Movie.kind = title (id -> kind_id)  then  kind_type (id -> kind)
+//     Movie.kind = title row -> kind_type row (kind_id = id)  then  kind_type row -> kind
 //
-// Schema rule (fileSchema.rs, section 6): every column has its file's primary
-// key on one side, so a loaded (key, value) pair is one file row. Three fields
-// break it, to match how regen built them: `Movie.keyword` (movie_keyword's
-// `movie_id -> keyword_id`), `Movie.aka` (aka_title's `movie_id -> title`) and
-// `Person.alias` (aka_name's `person_id -> name`). Two rows can then give the
-// same pair, and `union` keeps it once. That cannot change a JOB answer, which
-// is a MIN over sets of values. `to_memory` (below) rebuilds an in-memory db
-// from the sinks, for plans that load first and then query in memory
+// `Movie.keyword`, `Movie.aka` and `Person.alias` pass through a link file's
+// own rows (movie_keyword, aka_title, aka_name), so every loaded pair is one
+// file row. `to_memory` (below) rebuilds an in-memory db from the sinks, for
+// plans that load first and then query in memory
 // (job_queries/queries_loaded_optimized.rs).
-//
-// Ids are the raw file ids (regen's cache shifts them to 0-based; the loader
-// does not), and JOB's answers contain no ids, so nothing needs shifting.
 
 use prela::engine::*;
 use prela::loader::{Set, SparseKey, Str};
 
 use crate::file_schema::Catalog;
-use crate::trial_loader::{ColumnRef, RowIndex};
+use crate::trial_loader::{ColumnRef, JumpColumn, RowIndex, Sink};
 
-/// A code column looked up in its lookup table: `E -> L` in one file, then
-/// `L -> T` in L's file.
-pub type Lookup<E, L, T> = Compose<ColumnRef<E, Id<L>>, ColumnRef<L, T>>;
+/// A foreign key to a lookup table, then the value there: `E` rows -> `L`
+/// rows, then `L` rows -> `T`.
+pub type Lookup<E, L, T> = Compose<JumpColumn<E, L>, ColumnRef<L, T>>;
 
 // ===== Lookup tables: entity tags only ==========================================
 //
@@ -51,6 +46,9 @@ pub struct CompanyType; // company_type.parquet
 pub struct InfoType; // info_type.parquet
 pub struct LinkType; // link_type.parquet
 pub struct CompCastType; // comp_cast_type.parquet
+pub struct MovieKeyword; // movie_keyword.parquet: the rows Movie.keyword passes through
+pub struct AkaTitle; // aka_title.parquet
+pub struct AkaName; // aka_name.parquet
 
 // ===== Entities ==================================================================
 
@@ -62,15 +60,16 @@ pub struct Movie {
     pub kind: Lookup<Self, KindType, Str>,
     pub production_year: ColumnRef<Self, i64>,
     pub episode_nr: ColumnRef<Self, i64>,
-    pub keyword: Lookup<Self, Keyword, Str>, // breaks the schema rule (see top)
-    pub company: ColumnRef<Self, Id<Company>>, // reverse FK: read from movie_companies.parquet
-    pub cast: ColumnRef<Self, Id<Cast>>, // reverse FK: read from cast_info.parquet
-    pub info: ColumnRef<Self, Id<Info>>, // reverse FK: read from movie_info.parquet
-    pub data: ColumnRef<Self, Id<Data>>, // reverse FK: read from movie_info_idx.parquet
-    pub complete_cast: ColumnRef<Self, Id<CompleteCast>>, // reverse FK: read from complete_cast.parquet
-    pub link: ColumnRef<Self, Id<MovieLink>>, // reverse FK: links from this movie
-    pub linked_by: ColumnRef<Self, Id<MovieLink>>, // reverse FK: links to this movie
-    pub aka: ColumnRef<Self, Str>, // breaks the schema rule (see top)
+    // two foreign keys: title row -> movie_keyword rows -> keyword row, then the keyword
+    pub keyword: Compose<Compose<JumpColumn<Self, MovieKeyword>, JumpColumn<MovieKeyword, Keyword>>, ColumnRef<Keyword, Str>>,
+    pub company: JumpColumn<Self, Company>, // reverse FK: movie_companies rows
+    pub cast: JumpColumn<Self, Cast>, // reverse FK: cast_info rows
+    pub info: JumpColumn<Self, Info>, // reverse FK: movie_info rows
+    pub data: JumpColumn<Self, Data>, // reverse FK: movie_info_idx rows
+    pub complete_cast: JumpColumn<Self, CompleteCast>, // reverse FK: complete_cast rows
+    pub link: JumpColumn<Self, MovieLink>, // reverse FK: links from this movie
+    pub linked_by: JumpColumn<Self, MovieLink>, // reverse FK: links to this movie
+    pub aka: Lookup<Self, AkaTitle, Str>, // aka_title rows, then their title
 }
 
 /// A cast_info row: one person in one movie.
@@ -78,7 +77,7 @@ pub struct Movie {
 pub struct Cast {
     #[primary_key]
     pub id: ColumnRef<Self, Id<Self>>,
-    pub person: ColumnRef<Self, Id<Person>>,
+    pub person: JumpColumn<Self, Person>,
     pub role: Lookup<Self, RoleType, Str>,
     pub note: ColumnRef<Self, Str>,
     pub character: Lookup<Self, CharName, Str>,
@@ -91,8 +90,8 @@ pub struct Person {
     pub id: ColumnRef<Self, Id<Self>>,
     pub name: ColumnRef<Self, Str>,
     pub gender: ColumnRef<Self, Str>,
-    pub alias: ColumnRef<Self, Str>, // breaks the schema rule (see top)
-    pub bio: ColumnRef<Self, Id<PersonInfo>>, // reverse FK: read from person_info.parquet
+    pub alias: Lookup<Self, AkaName, Str>, // aka_name rows, then their name
+    pub bio: JumpColumn<Self, PersonInfo>, // reverse FK: person_info rows
     pub name_pcode_cf: ColumnRef<Self, Str>,
 }
 
@@ -142,7 +141,7 @@ pub struct PersonInfo {
 pub struct MovieLink {
     #[primary_key]
     pub id: ColumnRef<Self, Id<Self>>,
-    pub target: ColumnRef<Self, Id<Movie>>,
+    pub target: JumpColumn<Self, Movie>,
     pub ty: Lookup<Self, LinkType, Str>,
 }
 
@@ -168,131 +167,125 @@ pub struct JobFiles {
 }
 
 pub fn job(c: &mut Catalog) -> JobFiles {
+    // ----- RowIndexes: one int column of one file, read once and cached -----
+    // JumpColumn::new(index, trans_index): index (phys_row -> id), then
+    // trans_index (id -> phys_rows), joined on the id.
 
-    let title = RowIndex::new(c.path("title"));
-    let name = RowIndex::new(c.path("name"));
-    let char_name = RowIndex::new(c.path("char_name"));
-    let company_name = RowIndex::new(c.path("company_name"));
-    let keyword = RowIndex::new(c.path("keyword"));
-    let kind_type = RowIndex::new(c.path("kind_type"));
-    let role_type = RowIndex::new(c.path("role_type"));
-    let company_type = RowIndex::new(c.path("company_type"));
-    let info_type = RowIndex::new(c.path("info_type"));
-    let link_type = RowIndex::new(c.path("link_type"));
-    let comp_cast_type = RowIndex::new(c.path("comp_cast_type"));
+    // phys_rows(file) -> id. A home file's own id (where reverse FKs start) ...
+    let title_id = RowIndex::row_to_id(c.path("title"), "id"); // phys_rows(title) -> movie id
+    let name_id = RowIndex::row_to_id(c.path("name"), "id"); // phys_rows(name) -> person id
+    // ... or a foreign-key column (where forward FKs start).
+    let title_kind_id = RowIndex::row_to_id(c.path("title"), "kind_id"); // phys_rows(title) -> kind fk
+    let mk_keyword_id = RowIndex::row_to_id(c.path("movie_keyword"), "keyword_id");
+    let cast_person_id = RowIndex::row_to_id(c.path("cast_info"), "person_id");
+    let cast_role_id = RowIndex::row_to_id(c.path("cast_info"), "role_id");
+    let cast_char_id = RowIndex::row_to_id(c.path("cast_info"), "person_role_id");
+    let mc_company_id = RowIndex::row_to_id(c.path("movie_companies"), "company_id");
+    let mc_type_id = RowIndex::row_to_id(c.path("movie_companies"), "company_type_id");
+    let mi_type_id = RowIndex::row_to_id(c.path("movie_info"), "info_type_id");
+    let midx_type_id = RowIndex::row_to_id(c.path("movie_info_idx"), "info_type_id");
+    let pi_type_id = RowIndex::row_to_id(c.path("person_info"), "info_type_id");
+    let ml_linked_id = RowIndex::row_to_id(c.path("movie_link"), "linked_movie_id");
+    let ml_type_id = RowIndex::row_to_id(c.path("movie_link"), "link_type_id");
+    let cc_status_id = RowIndex::row_to_id(c.path("complete_cast"), "status_id");
+    let cc_subject_id = RowIndex::row_to_id(c.path("complete_cast"), "subject_id");
 
-    // movie.select(company.select(company_note))
-    // movie.select(m.company.select(company_pk_to_row).select(company_note))
-
-    // movie: (physical, physical)
-    // company: (physical_movie_ids, physical_company_ids)
-
-    // look into how to optimise the compose vs hashing, caching the inter-indexes, and reducing the size of the MultiRels if you didnt pull a lot of columns
+    // id -> phys_rows(file). A foreign-key column (where reverse FKs end) ...
+    let mc_movie_rows = RowIndex::id_to_rows(c.path("movie_companies"), "movie_id"); // movie fk -> phys_rows(movie_companies)
+    let cast_movie_rows = RowIndex::id_to_rows(c.path("cast_info"), "movie_id");
+    let mi_movie_rows = RowIndex::id_to_rows(c.path("movie_info"), "movie_id");
+    let midx_movie_rows = RowIndex::id_to_rows(c.path("movie_info_idx"), "movie_id");
+    let cc_movie_rows = RowIndex::id_to_rows(c.path("complete_cast"), "movie_id");
+    let ml_movie_rows = RowIndex::id_to_rows(c.path("movie_link"), "movie_id");
+    let ml_linked_rows = RowIndex::id_to_rows(c.path("movie_link"), "linked_movie_id");
+    let mk_movie_rows = RowIndex::id_to_rows(c.path("movie_keyword"), "movie_id");
+    let aka_title_movie_rows = RowIndex::id_to_rows(c.path("aka_title"), "movie_id");
+    let aka_name_person_rows = RowIndex::id_to_rows(c.path("aka_name"), "person_id");
+    let pi_person_rows = RowIndex::id_to_rows(c.path("person_info"), "person_id");
+    // ... or a home file's own id (where forward FKs end).
+    let title_rows = RowIndex::id_to_rows(c.path("title"), "id"); // movie id -> phys_rows(title)
+    let name_rows = RowIndex::id_to_rows(c.path("name"), "id");
+    let kind_type_rows = RowIndex::id_to_rows(c.path("kind_type"), "id");
+    let keyword_rows = RowIndex::id_to_rows(c.path("keyword"), "id");
+    let role_type_rows = RowIndex::id_to_rows(c.path("role_type"), "id");
+    let char_name_rows = RowIndex::id_to_rows(c.path("char_name"), "id");
+    let company_name_rows = RowIndex::id_to_rows(c.path("company_name"), "id");
+    let company_type_rows = RowIndex::id_to_rows(c.path("company_type"), "id");
+    let info_type_rows = RowIndex::id_to_rows(c.path("info_type"), "id");
+    let link_type_rows = RowIndex::id_to_rows(c.path("link_type"), "id");
+    let comp_cast_type_rows = RowIndex::id_to_rows(c.path("comp_cast_type"), "id");
 
     JobFiles {
         movie: Movie {
             id: c.key("title", "id"),
             title: c.col("title", "id", "title"),
-            kind: Compose {
-                a: c.col("title", "id", "kind_id").val_via(kind_type),
-                b: c.col("kind_type", "id", "kind"),
-            },
+            kind: Compose { a: JumpColumn::new(title_kind_id, kind_type_rows), b: c.col("kind_type", "id", "kind") },
             production_year: c.col("title", "id", "production_year"),
             episode_nr: c.col("title", "id", "episode_nr"),
             keyword: Compose {
-                a: c.col("movie_keyword", "movie_id", "keyword_id").key_via(title).val_via(keyword),
+                a: Compose {
+                    a: JumpColumn::new(title_id, mk_movie_rows), // title row -> movie_keyword rows
+                    b: JumpColumn::new(mk_keyword_id, keyword_rows), // movie_keyword row -> keyword row
+                },
                 b: c.col("keyword", "id", "keyword"),
             },
-            company: c.col("movie_companies", "movie_id", "id").key_via(title), // reverse FK
-            cast: c.col("cast_info", "movie_id", "id").key_via(title), // reverse FK
-            info: c.col("movie_info", "movie_id", "id").key_via(title), // reverse FK
-            data: c.col("movie_info_idx", "movie_id", "id").key_via(title), // reverse FK
-            complete_cast: c.col("complete_cast", "movie_id", "id").key_via(title), // reverse FK
-            link: c.col("movie_link", "movie_id", "id").key_via(title), // reverse FK
-            linked_by: c.col("movie_link", "linked_movie_id", "id").key_via(title), // reverse FK
-            aka: c.col("aka_title", "movie_id", "title").key_via(title),
+            company: JumpColumn::new(title_id, mc_movie_rows), // reverse FKs
+            cast: JumpColumn::new(title_id, cast_movie_rows),
+            info: JumpColumn::new(title_id, mi_movie_rows),
+            data: JumpColumn::new(title_id, midx_movie_rows),
+            complete_cast: JumpColumn::new(title_id, cc_movie_rows),
+            link: JumpColumn::new(title_id, ml_movie_rows),
+            linked_by: JumpColumn::new(title_id, ml_linked_rows),
+            aka: Compose { a: JumpColumn::new(title_id, aka_title_movie_rows), b: c.col("aka_title", "id", "title") },
         },
         cast: Cast {
             id: c.key("cast_info", "id"),
-            person: c.col("cast_info", "id", "person_id").val_via(name),
-            role: Compose {
-                a: c.col("cast_info", "id", "role_id").val_via(role_type),
-                b: c.col("role_type", "id", "role"),
-            },
+            person: JumpColumn::new(cast_person_id, name_rows),
+            role: Compose { a: JumpColumn::new(cast_role_id, role_type_rows), b: c.col("role_type", "id", "role") },
             note: c.col("cast_info", "id", "note"),
-            character: Compose {
-                a: c.col("cast_info", "id", "person_role_id").val_via(char_name),
-                b: c.col("char_name", "id", "name"),
-            },
+            character: Compose { a: JumpColumn::new(cast_char_id, char_name_rows), b: c.col("char_name", "id", "name") },
         },
         person: Person {
             id: c.key("name", "id"),
             name: c.col("name", "id", "name"),
             gender: c.col("name", "id", "gender"),
-            alias: c.col("aka_name", "person_id", "name").key_via(name),
-            bio: c.col("person_info", "person_id", "id").key_via(name), // reverse FK
+            alias: Compose { a: JumpColumn::new(name_id, aka_name_person_rows), b: c.col("aka_name", "id", "name") },
+            bio: JumpColumn::new(name_id, pi_person_rows),
             name_pcode_cf: c.col("name", "id", "name_pcode_cf"),
         },
         company: Company {
             id: c.key("movie_companies", "id"),
-            name: Compose {
-                a: c.col("movie_companies", "id", "company_id").val_via(company_name),
-                b: c.col("company_name", "id", "name"),
-            },
-            country: Compose {
-                a: c.col("movie_companies", "id", "company_id").val_via(company_name),
-                b: c.col("company_name", "id", "country_code"),
-            },
+            name: Compose { a: JumpColumn::new(mc_company_id, company_name_rows), b: c.col("company_name", "id", "name") },
+            country: Compose { a: JumpColumn::new(mc_company_id, company_name_rows), b: c.col("company_name", "id", "country_code") },
             note: c.col("movie_companies", "id", "note"),
-            ty: Compose {
-                a: c.col("movie_companies", "id", "company_type_id").val_via(company_type),
-                b: c.col("company_type", "id", "kind"),
-            },
+            ty: Compose { a: JumpColumn::new(mc_type_id, company_type_rows), b: c.col("company_type", "id", "kind") },
         },
         info: Info {
             id: c.key("movie_info", "id"),
             info: c.col("movie_info", "id", "info"),
-            ty: Compose {
-                a: c.col("movie_info", "id", "info_type_id").val_via(info_type),
-                b: c.col("info_type", "id", "info"),
-            },
+            ty: Compose { a: JumpColumn::new(mi_type_id, info_type_rows), b: c.col("info_type", "id", "info") },
             note: c.col("movie_info", "id", "note"),
         },
         data: Data {
             id: c.key("movie_info_idx", "id"),
             text: c.col("movie_info_idx", "id", "info"),
-            ty: Compose {
-                a: c.col("movie_info_idx", "id", "info_type_id").val_via(info_type),
-                b: c.col("info_type", "id", "info"),
-            },
+            ty: Compose { a: JumpColumn::new(midx_type_id, info_type_rows), b: c.col("info_type", "id", "info") },
         },
         person_info: PersonInfo {
             id: c.key("person_info", "id"),
             info: c.col("person_info", "id", "info"),
-            ty: Compose {
-                a: c.col("person_info", "id", "info_type_id").val_via(info_type),
-                b: c.col("info_type", "id", "info"),
-            },
+            ty: Compose { a: JumpColumn::new(pi_type_id, info_type_rows), b: c.col("info_type", "id", "info") },
             note: c.col("person_info", "id", "note"),
         },
         movie_link: MovieLink {
             id: c.key("movie_link", "id"),
-            target: c.col("movie_link", "id", "linked_movie_id").val_via(title),
-            ty: Compose {
-                a: c.col("movie_link", "id", "link_type_id").val_via(link_type),
-                b: c.col("link_type", "id", "link"),
-            },
+            target: JumpColumn::new(ml_linked_id, title_rows),
+            ty: Compose { a: JumpColumn::new(ml_type_id, link_type_rows), b: c.col("link_type", "id", "link") },
         },
         complete_cast: CompleteCast {
             id: c.key("complete_cast", "id"),
-            status: Compose {
-                a: c.col("complete_cast", "id", "status_id").val_via(comp_cast_type),
-                b: c.col("comp_cast_type", "id", "kind"),
-            },
-            subject: Compose {
-                a: c.col("complete_cast", "id", "subject_id").val_via(comp_cast_type),
-                b: c.col("comp_cast_type", "id", "kind"),
-            },
+            status: Compose { a: JumpColumn::new(cc_status_id, comp_cast_type_rows), b: c.col("comp_cast_type", "id", "kind") },
+            subject: Compose { a: JumpColumn::new(cc_subject_id, comp_cast_type_rows), b: c.col("comp_cast_type", "id", "kind") },
         },
     }
 }
@@ -314,7 +307,7 @@ pub struct MemMovie {
     pub kind: MemLookup<Movie, KindType, Str>,
     pub production_year: Set<Movie, i64>,
     pub episode_nr: Set<Movie, i64>,
-    pub keyword: MemLookup<Movie, Keyword, Str>,
+    pub keyword: Compose<Compose<Set<Movie, Id<MovieKeyword>>, Set<MovieKeyword, Id<Keyword>>>, Set<Keyword, Str>>,
     pub company: Set<Movie, Id<Company>>,
     pub cast: Set<Movie, Id<Cast>>,
     pub info: Set<Movie, Id<Info>>,
@@ -322,7 +315,7 @@ pub struct MemMovie {
     pub complete_cast: Set<Movie, Id<CompleteCast>>,
     pub link: Set<Movie, Id<MovieLink>>,
     pub linked_by: Set<Movie, Id<MovieLink>>,
-    pub aka: Set<Movie, Str>,
+    pub aka: MemLookup<Movie, AkaTitle, Str>,
 }
 
 #[derive(IntoQuery)]
@@ -341,7 +334,7 @@ pub struct MemPerson {
     pub id: SparseKey<Person>,
     pub name: Set<Person, Str>,
     pub gender: Set<Person, Str>,
-    pub alias: Set<Person, Str>,
+    pub alias: MemLookup<Person, AkaName, Str>,
     pub bio: Set<Person, Id<PersonInfo>>,
     pub name_pcode_cf: Set<Person, Str>,
 }
@@ -423,58 +416,61 @@ impl JobFiles {
         MemJob {
             movie: MemMovie {
                 id: mem_key(&m.id.keys()),
-                title: mem(&m.title),
+                title: mem(m.title.sink),
                 kind: mem_lookup(&m.kind),
-                production_year: mem(&m.production_year),
-                episode_nr: mem(&m.episode_nr),
-                keyword: mem_lookup(&m.keyword),
-                company: mem(&m.company),
-                cast: mem(&m.cast),
-                info: mem(&m.info),
-                data: mem(&m.data),
-                complete_cast: mem(&m.complete_cast),
-                link: mem(&m.link),
-                linked_by: mem(&m.linked_by),
-                aka: mem(&m.aka),
+                production_year: mem(m.production_year.sink),
+                episode_nr: mem(m.episode_nr.sink),
+                keyword: Compose {
+                    a: Compose { a: mem(m.keyword.a.a.sink), b: mem(m.keyword.a.b.sink) },
+                    b: mem(m.keyword.b.sink),
+                },
+                company: mem(m.company.sink),
+                cast: mem(m.cast.sink),
+                info: mem(m.info.sink),
+                data: mem(m.data.sink),
+                complete_cast: mem(m.complete_cast.sink),
+                link: mem(m.link.sink),
+                linked_by: mem(m.linked_by.sink),
+                aka: mem_lookup(&m.aka),
             },
             cast: MemCast {
                 id: mem_key(&c.id.keys()),
-                person: mem(&c.person),
+                person: mem(c.person.sink),
                 role: mem_lookup(&c.role),
-                note: mem(&c.note),
+                note: mem(c.note.sink),
                 character: mem_lookup(&c.character),
             },
             person: MemPerson {
                 id: mem_key(&p.id.keys()),
-                name: mem(&p.name),
-                gender: mem(&p.gender),
-                alias: mem(&p.alias),
-                bio: mem(&p.bio),
-                name_pcode_cf: mem(&p.name_pcode_cf),
+                name: mem(p.name.sink),
+                gender: mem(p.gender.sink),
+                alias: mem_lookup(&p.alias),
+                bio: mem(p.bio.sink),
+                name_pcode_cf: mem(p.name_pcode_cf.sink),
             },
             company: MemCompany {
                 id: mem_key(&co.id.keys()),
                 name: mem_lookup(&co.name),
                 country: mem_lookup(&co.country),
-                note: mem(&co.note),
+                note: mem(co.note.sink),
                 ty: mem_lookup(&co.ty),
             },
             info: MemInfo {
                 id: mem_key(&i.id.keys()),
-                info: mem(&i.info),
+                info: mem(i.info.sink),
                 ty: mem_lookup(&i.ty),
-                note: mem(&i.note),
+                note: mem(i.note.sink),
             },
-            data: MemData { id: mem_key(&d.id.keys()), text: mem(&d.text), ty: mem_lookup(&d.ty) },
+            data: MemData { id: mem_key(&d.id.keys()), text: mem(d.text.sink), ty: mem_lookup(&d.ty) },
             person_info: MemPersonInfo {
                 id: mem_key(&pi.id.keys()),
-                info: mem(&pi.info),
+                info: mem(pi.info.sink),
                 ty: mem_lookup(&pi.ty),
-                note: mem(&pi.note),
+                note: mem(pi.note.sink),
             },
             movie_link: MemMovieLink {
                 id: mem_key(&ml.id.keys()),
-                target: mem(&ml.target),
+                target: mem(ml.target.sink),
                 ty: mem_lookup(&ml.ty),
             },
             complete_cast: MemCompleteCast {
@@ -487,16 +483,17 @@ impl JobFiles {
 }
 
 // A column's sink as a relation: a view of the loaded rows (no copy), or
-// empty if the column wasn't loaded. (`ColumnRef::loaded` without its warning.)
-fn mem<E: 'static, T: Copy + 'static>(c: &ColumnRef<E, T>) -> Set<E, T> {
-    match &*c.sink.borrow() {
+// empty if the column wasn't loaded. Takes the sink, so a ColumnRef's and a
+// JumpColumn's both work.
+fn mem<E: 'static, T: Copy + 'static>(sink: &Sink<E, T>) -> Set<E, T> {
+    match &*sink.borrow() {
         Some(rel) => MultiRel::from_csr(rel.offsets, rel.v),
         None => MultiRel::from_pairs(0, []),
     }
 }
 
 fn mem_lookup<E: 'static, L: 'static, T: Copy + 'static>(l: &Lookup<E, L, T>) -> MemLookup<E, L, T> {
-    Compose { a: mem(&l.a), b: mem(&l.b) }
+    Compose { a: mem(l.a.sink), b: mem(l.b.sink) }
 }
 
 // The ids of E present in memory, as a SparseKey over 0..=max id with only
@@ -525,7 +522,8 @@ impl JobFiles {
         kind.b.clear();
         production_year.clear();
         episode_nr.clear();
-        keyword.a.clear();
+        keyword.a.a.clear();
+        keyword.a.b.clear();
         keyword.b.clear();
         company.clear();
         cast.clear();
@@ -534,7 +532,8 @@ impl JobFiles {
         complete_cast.clear();
         link.clear();
         linked_by.clear();
-        aka.clear();
+        aka.a.clear();
+        aka.b.clear();
 
         let Cast { id, person, role, note, character } = &self.cast;
         id.clear();
@@ -549,7 +548,8 @@ impl JobFiles {
         id.clear();
         name.clear();
         gender.clear();
-        alias.clear();
+        alias.a.clear();
+        alias.b.clear();
         bio.clear();
         name_pcode_cf.clear();
 

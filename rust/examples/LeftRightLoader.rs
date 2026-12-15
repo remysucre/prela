@@ -17,8 +17,10 @@
 //
 // Sections (5, 6, 6b, 6c are in fileSchema.rs; 11, main, is in runner.rs):
 //   1. KeyFilter          — the filters passed DOWN (and the Blooms passed UP)
+//   2. RowIndex           — one int column of one file, cached (row -> id or id -> rows)
 //   3. ParquetType        — Rust value type <-> Arrow column type
-//   4. ColumnRef          — the leaf: (file, key column, value column) + its sink
+//   4. ColumnRef          — the leaf: this file's row -> a value read from a column
+//  4b. JumpColumn         — a foreign key: two RowIndexes joined in memory on the id
 //   7. Load               — the fourth mode
 //   8. Load for ColumnRef — the only I/O
 //   9. Load for Compose / Restrict / Filter
@@ -43,8 +45,6 @@ use parquet::arrow::arrow_reader::{
 };
 
 use parquet::arrow::{ProjectionMask, RowNumber};
-
-const MISSING: u32 = u32::MAX;
 
 // ===== 1. KeyFilter: filters passed down, Blooms passed up ====================
 
@@ -90,33 +90,15 @@ impl KeyFilter {
         KeyFilter::Exact(Arc::new(Bitset { bs: b.bs, n: b.n, _d: PhantomData }))
     }
 
-    // A Bloom over `keys`. `Bloom::finish` gives None when the Bloom is too
-    // full to rule anything out, which is the same as no filter at all.
-    fn from_keys(capacity: usize, keys: impl IntoIterator<Item = i64>) -> KeyFilter {
-        let mut bloom = Bloom::with_capacity(capacity);
-        for k in keys {
-            bloom.insert(k);
-        }
-        match bloom.finish() {
-            Some(b) => KeyFilter::Blooms(vec![b]),
-            None => KeyFilter::All,
+    /// Whether `i` (a row, or an id inside a RowIndex) gets through.
+    fn contains(&self, i: usize) -> bool {
+        match self {
+            KeyFilter::All => true,
+            KeyFilter::Blooms(blooms) => blooms.iter().all(|b| b.has(i as i64)),
+            KeyFilter::Exact(set) => set.member(i),
         }
     }
 
-    // One ColumnFilter per Bloom (or one for the exact set), probed with
-    // `column` during the scan.
-    fn push_filters(&self, column: &str, out: &mut Vec<ColumnFilter>) {
-        match self {
-            KeyFilter::All => {}
-            KeyFilter::Blooms(blooms) => {
-                for b in blooms {
-                    out.push(ColumnFilter::bloom(column, b.clone()));
-                }
-            }
-            KeyFilter::Exact(set) => out.push(exact_filter(column, set.clone())),
-        }
-    }
-    
     fn to_selection(&self) -> Option<RowSelection> {
         let KeyFilter::Exact(set) = self else { return None };
         let mut runs = Vec::new();
@@ -132,22 +114,83 @@ impl KeyFilter {
         }
         Some(RowSelection::from(runs))
     }
+}
 
-    /// A filter on rows of ANOTHER file, tested on `column`, which stores that
-    /// file's ids: look each id up in `index`, then test its row.
+// ===== 2. RowIndex: one int column of one file, cached ========================
 
-    // so the way that this works is that we do this thing where we make it read as were scanning and testing membership. 
-    // Instead we just want to load it once and keep returning just Composes
-    fn push_via(&self, column: &'static str, index: &'static [u32], out: &mut Vec<ColumnFilter>) {
-        let KeyFilter::Exact(set) = self else { return };
-        let set = set.clone();
-        out.push(ColumnFilter {
-            columns: vec![column.to_string()],
-            eval: Box::new(move |batch| {
-                let ids = ints(batch.column_by_name(column).unwrap());
-                Ok(ids.into_iter().map(|id| Some(row_in(index, id).is_some_and(|r| set.member(r)))).collect())
-            }),
+/// One integer column of one file, read once and kept, as a relation in the
+/// direction the schema declares:
+///   RowIndex::row_to_id(file, col):   phys_row -> value    (title.id, cast_info.person_id)
+///   RowIndex::id_to_rows(file, col):  value -> phys_rows   (cast_info.movie_id, name.id)
+/// NULL values are left out: a NULL foreign key joins nothing.
+pub struct RowIndex {
+    path: &'static str,
+    column: &'static str,
+    by_id: bool, // true: keyed by the column's value (id -> rows)
+    rel: OnceLock<MultiRel<usize, usize>>,
+}
+
+impl RowIndex {
+    pub fn row_to_id(path: String, column: &str) -> &'static RowIndex {
+        Self::new(path, column, false)
+    }
+
+    pub fn id_to_rows(path: String, column: &str) -> &'static RowIndex {
+        Self::new(path, column, true)
+    }
+
+    fn new(path: String, column: &str, by_id: bool) -> &'static RowIndex {
+        Box::leak(Box::new(RowIndex { path: leak_str(&path), column: leak_str(column), by_id, rel: OnceLock::new() }))
+    }
+
+    /// The whole index, read on first use. The only place the direction matters.
+    fn rel(&'static self) -> &'static MultiRel<usize, usize> {
+        self.rel.get_or_init(|| {
+            let mut pairs = Vec::new();
+            for batch in scan_rows(self.path, Vec::new(), None, &[self.column.to_string()]) {
+                let batch = batch.unwrap();
+                let ids = ints(batch.column_by_name(self.column).unwrap());
+                for (row, id) in row_numbers(&batch).into_iter().zip(ids) {
+                    if let Some(id) = id {
+                        let id = id as usize;
+                        pairs.push(if self.by_id { (id, row) } else { (row, id) });
+                    }
+                }
+            }
+            csr(&pairs)
         })
+    }
+}
+
+impl Query for RowIndex {
+    type D = usize;
+    type R = usize;
+}
+
+// The cached index filtered in memory: its keys by key_filter, its values by val_filter.
+impl Load for &'static RowIndex {
+    type Out = MultiRel<usize, usize>;
+    fn load(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<usize>>) -> (Self::Out, (KeyFilter, KeyFilter)) {
+        assert!(preds.is_empty(), "{}: an index holds ids and rows, nothing to test a predicate on", self.column);
+        let rel = self.rel();
+        // Nothing to filter by: the whole index, without a copy.
+        if matches!((&key_filter, &val_filter), (KeyFilter::All, KeyFilter::All)) {
+            return (MultiRel::from_csr(rel.offsets, rel.v), (KeyFilter::All, KeyFilter::All));
+        }
+        let mut pairs = Vec::new();
+        let mut emit = |k: usize, v: usize| {
+            if val_filter.contains(v) {
+                pairs.push((k, v));
+            }
+        };
+        match &key_filter {
+            KeyFilter::Exact(set) => set.drive(|k, _| rel.probe(k, |v| emit(k, v))), // only the given keys
+            _ => rel.drive(|k, v| if key_filter.contains(k) { emit(k, v) }),         // every key
+        }
+        let keys: Vec<usize> = pairs.iter().map(|p| p.0).collect();
+        let vals: Vec<usize> = pairs.iter().map(|p| p.1).collect();
+        let passed_up = (KeyFilter::exact(exact_from_keys::<usize>(&keys)), KeyFilter::exact(exact_from_keys::<usize>(&vals)));
+        (csr(&pairs), passed_up)
     }
 }
 
@@ -241,71 +284,26 @@ impl<E: 'static> ParquetType for Id<E> {
     }
 }
 
-
-/// id -> row of one file: `rows[id]` is the row holding that id (MISSING if none).
-/// Read on first use and kept: it never changes. A Vec, not a HashMap: ids are dense.
-pub struct RowIndex {
-    path: &'static str,
-    column: &'static str,
-    rows: OnceLock<Vec<u32>>,
-}
-
-
-// I am generalising to construct an index not just on primary Keys but so that we get a map 
-// foreignKey->Physical Row Number
-impl RowIndex {
-    pub fn new(path: String) -> &'static RowIndex {
-        Box::leak(Box::new(RowIndex { path: leak_str(&path), column: leak_str(&column), rows: OnceLock::new() }))
-    }
-
-    fn rows(&'static self) -> &'static [u32] {
-        self.rows.get_or_init(|| {
-            let mut rows = Vec::new();
-            for batch in scan_rows(self.path, Vec::new(), None, &[self.column.to_string()]) {
-                let batch = batch.unwrap();
-                let ids = ints(batch.column_by_name(self.column).unwrap());
-                let nums = ints(batch.column_by_name("row_number").unwrap());
-                for (id, row) in ids.into_iter().zip(nums) {
-                    let id = id.unwrap() as usize;
-                    if id >= rows.len() {
-                        rows.resize(id + 1, MISSING);
-                    }
-                    rows[id] = row.unwrap() as u32;
-                }
-            }
-            rows
-        })
-    }
-}
-
-fn row_in(index: &[u32], id: Option<i64>) -> Option<usize> {
-    let row = *index.get(id? as usize)?;
-    (row != MISSING).then_some(row as usize)
-}
-
 // ===== 4. ColumnRef: the leaf ==================================================
 
 /// Where a column's loaded rows accumulate, across every occurrence of the
 /// column in the loaded query. `None` = not loaded since the last `clear()`.
 pub type Sink<E, T> = RefCell<Option<MultiRel<Id<E>, T>>>;
 
-
-#[derive(Clone, Copy)]
-pub enum Side {
-    Row,                    // this file's row number (the column is the file's `id`): read nothing
-    Via(&'static RowIndex), // an id of another file: read the column, look up the row
-    Value,                  // a plain value (title, note, ...): read the column
-}
-
+/// This file's row -> the value in `val_col`. The key is always the row
+/// (Parquet's `row_number`); `key_col` is only kept for messages. A foreign key
+/// is not a ColumnRef but a JumpColumn (4b).
 pub struct ColumnRef<E: 'static, T: Copy + 'static> {
     pub path: &'static str,
     pub key_col: &'static str,
     pub val_col: &'static str,
-    pub key: Side,
-    pub val: Side,
     pub sink: &'static Sink<E, T>,
     _t: PhantomData<(E, T)>,
 }
+
+
+
+
 
 // Written by hand: `#[derive(Clone, Copy)]` would demand `E: Copy`, and the
 // entity tags (`Nation`, ...) are not.
@@ -319,25 +317,21 @@ impl<E: 'static, T: Copy + 'static> Copy for ColumnRef<E, T> {}
 impl<E: 'static, T: Copy + 'static> ColumnRef<E, T> {
 
     pub fn new(path: &'static str, key_col: &'static str, val_col: &'static str) -> Self {
-        let side = |col: &str| if col == "id" { Side::Row } else { Side::Value };
         ColumnRef {
             path, key_col, val_col,
-            key: side(key_col),
-            val: side(val_col),
             sink: Box::leak(Box::new(RefCell::new(None))),
             _t: PhantomData,
         }
     }
-    pub fn key_via(mut self, index: &'static RowIndex) -> Self {
-        self.key = Side::Via(index);
-        self
-    }
-    pub fn val_via(mut self, index: &'static RowIndex) -> Self {
-        self.val = Side::Via(index);
-        self
-    }
-
 }
+
+
+
+
+
+
+
+
 
 impl<E: 'static, T: ParquetType> ColumnRef<E, T> {
     /// Forget what was loaded (the leaked rows themselves are not freed).
@@ -347,6 +341,7 @@ impl<E: 'static, T: ParquetType> ColumnRef<E, T> {
 
     /// The loaded rows, or an empty relation plus a warning if never loaded.
     pub fn loaded(&self, label: &str) -> MultiRel<Id<E>, T> {
+        // check because each Columnref is now always phys_id->value so in principle could be a VecRel
         match &*self.sink.borrow() {
             Some(rel) => MultiRel::from_csr(rel.offsets, rel.v), // a view, no copy
             None => {
@@ -365,27 +360,106 @@ impl<E: 'static, T: ParquetType> ColumnRef<E, T> {
         ids
     }
 
+    // The key is always this file's row, so the key filter selects rows. The
+    // predicates test the values in `val_col`. A val_filter is a set of rows of
+    // the file the values point to, so it can only act on values that ARE rows:
+    //   - the identity column (`c.key`: id -> id), whose values are this file's
+    //     rows: the val_filter selects rows too, together with the key filter;
+    //   - a plain value (a note, a year): no row set can describe it, so the
+    //     val_filter is All and only the predicates narrow it;
+    //   - a foreign key (values are rows of ANOTHER file) is a JumpColumn, which
+    //     applies its val_filter in memory.
     fn filters(&self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<T>>)
         -> (Vec<ColumnFilter>, Option<RowSelection>) {
-        let mut on_rows = KeyFilter::All;
-        let mut filters = Vec::new();
-        for (side, col, f) in [(self.key, self.key_col, key_filter), (self.val, self.val_col, val_filter)] {
-            match side {
-                Side::Row => on_rows = on_rows.and(f),
-                Side::Via(index) => f.push_via(col, index.rows(), &mut filters),
-                Side::Value => assert!(!T::IS_KEY, "{col} stores ids: give it .val_via(..) in the schema"),
-            }
-        }
-        for p in preds {
-            filters.push(to_predicate(self.val_col, p));
-        }
-        (filters, on_rows.to_selection())
+        assert!(!T::IS_KEY || self.key_col == self.val_col,
+            "{}: an id column other than the file's own is a foreign key: declare it as a JumpColumn", self.val_col);
+        let rows = if T::IS_KEY { key_filter.and(val_filter) } else { key_filter };
+        let filters = preds.into_iter().map(|p| to_predicate(self.val_col, p)).collect();
+        (filters, rows.to_selection())
     }
 }
 
 impl<E: 'static, T: Copy + 'static> Query for ColumnRef<E, T> {
     type D = Id<E>;
     type R = T;
+}
+
+// ===== 4b. JumpColumn: a foreign key, joined in memory =========================
+
+/// A foreign key between the rows of two files: two cached RowIndexes joined
+/// on the id. Nothing is read from Parquet once both are cached.
+///   index:        key-file row -> id      (RowIndex::row_to_id)
+///   trans_index:  id -> value-file rows   (RowIndex::id_to_rows)
+/// Reverse FK m.company:  (title.id, movie_companies.movie_id)
+/// Forward FK c.person:   (cast_info.person_id, name.id)
+pub struct JumpColumn<E: 'static, F: 'static> {
+    pub index: &'static RowIndex,
+    pub trans_index: &'static RowIndex,
+    pub sink: &'static Sink<E, Id<F>>,
+    _t: PhantomData<(E, F)>,
+}
+
+// By hand, as for ColumnRef: a derive would demand E: Copy.
+impl<E: 'static, F: 'static> Clone for JumpColumn<E, F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<E: 'static, F: 'static> Copy for JumpColumn<E, F> {}
+
+impl<E: 'static, F: 'static> JumpColumn<E, F> {
+    pub fn new(index: &'static RowIndex, trans_index: &'static RowIndex) -> Self {
+        JumpColumn { index, trans_index, sink: Box::leak(Box::new(RefCell::new(None))), _t: PhantomData }
+    }
+
+    /// Forget what was loaded (the cached indexes stay).
+    pub fn clear(&self) {
+        *self.sink.borrow_mut() = None;
+    }
+
+    /// The (key row, value row) pairs that pass both filters: trans_index
+    /// filtered by V, its surviving ids narrow index (with K), then
+    /// Compose(a, b).drive joins them on the id, which drops b's pairs whose id
+    /// a didn't keep (the back-pass).
+    fn pairs(&self, key_filter: KeyFilter, val_filter: KeyFilter) -> Vec<(usize, Id<F>)> {
+        let (b, (ids_b, _)) = self.trans_index.load(KeyFilter::All, val_filter, Vec::new()); // id -> value rows
+        let (a, _) = self.index.load(key_filter, ids_b, Vec::new()); // key row -> id
+        let mut pairs = Vec::new();
+        Compose { a, b }.drive(|row, val_row| pairs.push((row, Id::new(val_row))));
+        pairs
+    }
+}
+
+impl<E: 'static, F: 'static> Query for JumpColumn<E, F> {
+    type D = Id<E>;
+    type R = Id<F>;
+}
+
+impl<E: 'static, F: 'static> Load for JumpColumn<E, F> {
+    type Out = MultiRel<Id<E>, Id<F>>;
+    fn load(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<Id<F>>>) -> (Self::Out, (KeyFilter, KeyFilter)) {
+        assert!(preds.is_empty(), "a JumpColumn's values are rows: predicates belong on a ColumnRef");
+        let selective = !matches!((&key_filter, &val_filter), (KeyFilter::All, KeyFilter::All));
+        let pairs = self.pairs(key_filter, val_filter);
+        // As ColumnRef: exact (keys, values) if anything filtered, else nothing to pass up.
+        let passed_up = if selective {
+            let keys: Vec<usize> = pairs.iter().map(|p| p.0).collect();
+            let vals: Vec<usize> = pairs.iter().map(|p| p.1 .0).collect();
+            (KeyFilter::exact(exact_from_keys::<usize>(&keys)), KeyFilter::exact(exact_from_keys::<usize>(&vals)))
+        } else {
+            (KeyFilter::All, KeyFilter::All)
+        };
+        let rel = csr(&pairs);
+        store(self.sink, &rel);
+        (rel, passed_up)
+    }
+}
+
+impl<E: 'static, F: 'static> Load for &JumpColumn<E, F> {
+    type Out = MultiRel<Id<E>, Id<F>>;
+    fn load(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<Id<F>>>) -> (Self::Out, (KeyFilter, KeyFilter)) {
+        (*self).load(key_filter, val_filter, preds)
+    }
 }
 
 
@@ -428,35 +502,29 @@ fn to_predicate<T: ParquetType>(column: &'static str, p: Pred<T>) -> ColumnFilte
     }
 }
 
+// Keys are this file's rows (`row_number`); values are read from `val_col`.
 impl<E: 'static, T: ParquetType> Load for ColumnRef<E, T> {
     type Out = MultiRel<Id<E>, T>;
     fn load(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<T>>) -> (Self::Out, (KeyFilter, KeyFilter)) {
-        let (filters, selection) = self.filters(key_filter, val_filter, preds); // over here is where we test membership of our file against the foreign keys prescribed in our filter 
-        // but what we actually want is 
-
+        let (filters, selection) = self.filters(key_filter, val_filter, preds);
         let selective = !filters.is_empty() || selection.is_some();
 
-        // Read only the columns a side is stored in; a Row side is `row_number`, which always comes.
-        let mut cols = Vec::new();
-        if !matches!(self.key, Side::Row) { cols.push(self.key_col.to_string()); }
-        if !matches!(self.val, Side::Row) { cols.push(self.val_col.to_string()); }
+        // The identity column reads nothing: its values are the rows themselves.
+        let cols = if T::IS_KEY { vec![] } else { vec![self.val_col.to_string()] };
 
         let mut keys: Vec<usize> = Vec::new();
         let mut vals: Vec<T> = Vec::new();
         for batch in scan_rows(self.path, filters, selection, &cols) {
             let batch = batch.unwrap();
-            let ks = rows_of(&batch, self.key, self.key_col);
-            let vs: Vec<Option<T>> = match self.val {
-                Side::Value => {
-                    let mut v = Vec::new();
-                    T::from_array(batch.column_by_name(self.val_col).unwrap(), &mut v);
-                    v
-                }
-                _ => rows_of(&batch, self.val, self.val_col).into_iter().map(|r| r.map(T::from_row)).collect(), 
-                
-            };
-            for (k, v) in ks.into_iter().zip(vs) {
-                if let (Some(k), Some(v)) = (k, v) {
+            let rows = row_numbers(&batch);
+            let mut vs = Vec::new();
+            if T::IS_KEY {
+                vs.extend(rows.iter().map(|&r| Some(T::from_row(r))));
+            } else {
+                T::from_array(batch.column_by_name(self.val_col).unwrap(), &mut vs);
+            }
+            for (k, v) in rows.into_iter().zip(vs) {
+                if let Some(v) = v { // a NULL value gives no pair
                     keys.push(k);
                     vals.push(v);
                 }
@@ -479,14 +547,7 @@ impl<E: 'static, T: ParquetType> Load for ColumnRef<E, T> {
 
         let n = keys.iter().max().map_or(0, |&m| m + 1);
         let rel = MultiRel::from_pairs(n, keys.into_iter().zip(vals));
-        
-        let mut slot = self.sink.borrow_mut();
-        let merged = match slot.take() {
-            None => MultiRel::from_csr(rel.offsets, rel.v), 
-            Some(old) => union(&old, &rel),
-        };
-        *slot = Some(merged);
-        drop(slot);
+        store(self.sink, &rel);
         (rel, blooms)
     }
 }
@@ -766,13 +827,6 @@ where
 
 // ===== 10. Helpers =============================================================
 
-// Join keys as i64, whatever integer width the file stored them in (the same
-// as join_tree's private keys_i64: c_nationkey is Int32, c_custkey Int64).
-fn keys_i64(col: &ArrayRef) -> Vec<i64> {
-    let wide = cast(col, &DataType::Int64).unwrap();
-    wide.as_any().downcast_ref::<Int64Array>().unwrap().values().to_vec()
-}
-
 // `Str` is `&'static str`, but Arrow frees its strings with the batch, so each
 // one is copied into storage that lives for the whole program.
 pub fn leak_str(s: &str) -> &'static str {
@@ -798,6 +852,37 @@ fn union<E: 'static, T: ParquetType>(old: &MultiRel<Id<E>, T>, new: &MultiRel<Id
     MultiRel::from_pairs(n, pairs)
 }
 
+/// Merge a freshly loaded relation into its column's sink.
+fn store<E: 'static, T: ParquetType>(sink: &Sink<E, T>, rel: &MultiRel<Id<E>, T>) {
+    let mut slot = sink.borrow_mut();
+    let merged = match slot.take() {
+        None => MultiRel::from_csr(rel.offsets, rel.v),
+        Some(old) => union(&old, rel),
+    };
+    *slot = Some(merged);
+}
+
+/// (key, value) pairs as a MultiRel, by counting: one pass counts each key's
+/// values, one places them. (`MultiRel::from_pairs` makes one Vec per key,
+/// too slow for an index over millions of rows.)
+fn csr<D: Dense, R: Copy + 'static>(pairs: &[(usize, R)]) -> MultiRel<D, R> {
+    let n = pairs.iter().map(|&(k, _)| k + 1).max().unwrap_or(0);
+    let mut offsets = vec![0u32; n + 1];
+    for &(k, _) in pairs {
+        offsets[k + 1] += 1;
+    }
+    for k in 0..n {
+        offsets[k + 1] += offsets[k];
+    }
+    let mut next: Vec<u32> = offsets[..n].to_vec(); // where each key's next value goes
+    let mut values: Vec<R> = pairs.iter().map(|&(_, v)| v).collect(); // the right length; overwritten below
+    for &(k, v) in pairs {
+        values[next[k] as usize] = v;
+        next[k] += 1;
+    }
+    MultiRel::from_csr(Vec::leak(offsets), Vec::leak(values))
+}
+
 // Drive `q` and print its rows sorted, then the count. Any key type, so it also
 // prints a group_by's (tuple-keyed) rows.
 pub fn print_rows<Q>(q: &Q)
@@ -814,20 +899,6 @@ where
     //}
     println!("{} rows", rows.len());
 }
-
-// The Exact counterpart of `ColumnFilter::bloom`: one bit test per row.
-// Built from ColumnFilter's pub fields, so join_tree.rs is unchanged.
-fn exact_filter(column: &str, set: Arc<Bitset>) -> ColumnFilter {
-    let name = column.to_string();
-    ColumnFilter {
-        columns: vec![name.clone()],
-        eval: Box::new(move |batch| {
-            let keys = keys_i64(batch.column_by_name(&name).unwrap());
-            Ok(keys.iter().map(|&k| Some(k >= 0 && set.member(k as usize))).collect())
-        }),
-    }
-}
-
 
 // The ids in both sets.
 fn intersect(a: &Bitset, b: &Bitset) -> Bitset {
@@ -856,22 +927,31 @@ pub trait KeyLoad: Query<D: Dense> {
 impl<E: 'static, T: ParquetType> KeyLoad for ColumnRef<E, T> {
     fn keyload(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<T>>) -> Bitset<Id<E>> {
         let (filters, selection) = self.filters(key_filter, val_filter, preds);
-        // A Row key reads no column at all: just the selection, the predicates and row_number.
-        let cols = match self.key {
-            Side::Row => vec![],
-            _ => vec![self.key_col.to_string()],
-        };
+        // Only the rows are needed: no column is read (the predicates read their own).
         let mut keys = Vec::new();
-        for batch in scan_rows(self.path, filters, selection, &cols) {
-            keys.extend(rows_of(&batch.unwrap(), self.key, self.key_col).into_iter().flatten());
+        for batch in scan_rows(self.path, filters, selection, &[]) {
+            keys.extend(row_numbers(&batch.unwrap()));
         }
         exact_from_keys(&keys)
     }
 }
 
-
 impl<E: 'static, T: ParquetType> KeyLoad for &ColumnRef<E, T> {
     fn keyload(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<T>>) -> Bitset<Id<E>> {
+        (*self).keyload(key_filter, val_filter, preds)
+    }
+}
+
+impl<E: 'static, F: 'static> KeyLoad for JumpColumn<E, F> {
+    fn keyload(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<Id<F>>>) -> Bitset<Id<E>> {
+        assert!(preds.is_empty(), "a JumpColumn's values are rows: predicates belong on a ColumnRef");
+        let keys: Vec<usize> = self.pairs(key_filter, val_filter).iter().map(|p| p.0).collect();
+        exact_from_keys(&keys)
+    }
+}
+
+impl<E: 'static, F: 'static> KeyLoad for &JumpColumn<E, F> {
+    fn keyload(self, key_filter: KeyFilter, val_filter: KeyFilter, preds: Vec<Pred<Id<F>>>) -> Bitset<Id<E>> {
         (*self).keyload(key_filter, val_filter, preds)
     }
 }
@@ -944,21 +1024,14 @@ where
 
 
 
-//==== IO related stuff 
-fn rows_of(batch: &RecordBatch, side: Side, column: &str) -> Vec<Option<usize>> {
-    match side {
-        Side::Row => ints(batch.column_by_name("row_number").unwrap())
-            .into_iter().map(|r| r.map(|r| r as usize)).collect(),
-        Side::Via(index) => {
-            let index = index.rows();
-            ints(batch.column_by_name(column).unwrap()).into_iter().map(|id| row_in(index, id)).collect()
-        }
-        Side::Value => panic!("{column} is a plain value, not a key: give it .key_via(..) in the schema"),
-    }
+//==== IO related stuff
+
+/// Each row's position in its file (the `row_number` column scan_rows adds).
+fn row_numbers(batch: &RecordBatch) -> Vec<usize> {
+    ints(batch.column_by_name("row_number").unwrap()).into_iter().map(|r| r.unwrap() as usize).collect()
 }
 
-/// Integers as i64 (any width), None for NULL. Replaces keys_i64, which
-/// turned a NULL into 0 — harmless as an id, but row 0 is a real row.
+/// Integers as i64 (any width), None for NULL.
 fn ints(col: &ArrayRef) -> Vec<Option<i64>> {
     let wide = cast(col, &DataType::Int64).unwrap();
     wide.as_any().downcast_ref::<Int64Array>().unwrap().iter().collect()

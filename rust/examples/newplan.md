@@ -147,3 +147,34 @@ How to achieve this: we have access to title.parquet index which is movie_id-> p
 And we newly have access to company_movie_id_index: physical_row_company-> movie_fk
 Thus, we should just call, without doing any IO (unless it's newly loaded) Compose(company_movie_index, title.parquet_index ).inv() 
 Note: we should not apply any KeyFilters here because this is a OnceLock so it should be reusable rather than a one-case filter. 
+
+
+## New plans
+
+Struct Trans Index: this will replace the Via(file)+membership check at load time with an initial upfront cost of caching using onceLock the relation from physical rows. I think actually what if we could do on not ust ColumnRefs but Indexes too. 
+
+Movie Table
+id: Row->Row
+company: TransIndex(company.parquet, title.parquet, fk="movie_id") // this struct would hold underlying RowIndex-type structures whch themselves ae OnceLock
+year: ColumnRef (Row->Value) // this would oeprate as usual 
+
+// then we would get rid of the Enums Via and just have Row or Value on the Value end and always have the Key side as Row and we would always assume that ColumnRef is a plain (physical_local_row, value) and would get loaded as such 
+
+and Load for Index (KeyFilter, ValueFilter, predicates=None):
+- no predicates because no IO ocurs
+- the value Filter should jus be done we just wanna filter 
+- would just search through the index based on the KeyFilter
+
+
+Load for TransIndex (Keyfilter, Valuefilter, predicates=None):
+- self.fk_map and self.index apply the relevant filters and only then just return Compose (a,b) of those
+
+
+
+
+
+Thoughts 
+-- to what extent do we just want to keep everything in memory just because we can vs model not being in memory 
+-- a trans index because one single thing -- tbh should be fine because if ur using company twice then hmmm not right so u can keep it as a sink just let them have their smaller sinks I guess 
+- should we separate columns vs jumps into separate struct or should we keep it as subtypes of Enums. 
+- if we call compose like why cant we just put it up into 

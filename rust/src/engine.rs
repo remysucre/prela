@@ -705,6 +705,8 @@ pub trait EntityKind: Sized + 'static {
 // ===== Compose ===================
 // Mode rule: the rhs is always probed; the lhs carries the Compose's mode.
 
+// Copy when both halves are, so a nested Lookup can be used by reference.
+#[derive(Clone, Copy)]
 pub struct Compose<A, B> {
     pub a: A,
     pub b: B,

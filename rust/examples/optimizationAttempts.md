@@ -966,3 +966,7 @@ All times are in seconds. Speedup = other approach's time ÷ hand-optimised time
 | 16c | 1.6232 | 0.0415 | 11.2500 | 0.2203 | 4.02 | 0.0466 | 6.93× | 5.3× | 2.48× | 1.12× |
 | **Total (51 queries)** | **52.09** | **0.730** | **137.86** | **1.922** | **4.02 (once)** | **11.03** | **2.65×** | **2.63×** | **n/a** | **15.1×** |
 
+
+
+
+### Raw data after the implementation of index and trans-index caching
