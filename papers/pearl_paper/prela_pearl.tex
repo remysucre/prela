@@ -1,0 +1,373 @@
+\expandafter\def\csname ver@hyperxmp.sty\endcsname{}
+\documentclass[sigconf,screen,pbalance]{cidr-2027}
+\expandafter\let\csname ver@hyperxmp.sty\endcsname\relax
+\usepackage{hyperxmp}
+
+\usepackage{listings}
+\usepackage{tablefootnote}
+\usepackage{tikz}
+\usepackage{subcaption}
+\usetikzlibrary{arrows.meta}
+
+\definecolor{CodeKeyword}{HTML}{D73A49}
+\definecolor{CodeFunction}{HTML}{4B69C6}
+\definecolor{CodeString}{HTML}{298E0D}
+\definecolor{CodeComment}{HTML}{8A8A8A}
+
+\lstdefinelanguage{Prela}{
+  sensitive=true,
+  morekeywords=[1]{with,and,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,min,max,sum,avg,count,count_distinct},
+  morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\lstdefinestyle{prela}{
+  language=Prela,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeFunction}\bfseries},
+  keywordstyle=[2]{\color{CodeKeyword}\bfseries},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+  literate={\\ss}{{{\color{CodeFunction}\bfseries s}}}1,
+}
+
+\lstdefinelanguage{PlainSQL}{
+  sensitive=false,
+  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit,like,between,case,when,then,else,end,date},
+  morekeywords=[2]{min,max,count,sum,avg,extract},
+  morecomment=[l]{--},
+  morestring=[b]',
+}
+
+\lstdefinestyle{sql}{
+  language=PlainSQL,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeKeyword}\bfseries},
+  keywordstyle=[2]{\color{CodeFunction}},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+}
+
+\newcommand{\pkw}[1]{\textcolor{CodeFunction}{\textbf{#1}}}
+
+\lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
+
+\setlength{\emergencystretch}{1em}
+\Urlmuskip=0mu plus 1mu
+
+\newcommand{\noun}[1]{\textsf{#1}}
+\newcommand{\code}{\lstinline[style=prela]}
+\newcommand{\sql}{\lstinline[style=sql]}
+
+\newenvironment{reltable}[1]
+  {\begingroup\setlength{\arrayrulewidth}{0.5pt}\setlength{\tabcolsep}{4pt}%
+   \renewcommand{\arraystretch}{0.95}\begin{tabular}{#1}\hline}
+  {\\\hline\end{tabular}\endgroup}
+\newcommand{\headergap}{\\\hline\noalign{\vskip 2pt}\hline}
+
+\begin{document}
+
+\title{Prela: a Relational Pearl}
+
+\author{Paul Talma}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Philosophy}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+\author{Thia Richey}
+\affiliation{%
+    \institution{University of Pennsylvania}
+    \department{Department of Computer Science}
+    \city{Philadelphia}
+    \state{PA}
+    \country{USA}}
+\author{Zheng Luo}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Computer Science}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+\author{Yisu Remy Wang}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Computer Science}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+
+\begin{abstract}
+    TBW
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\section{Data Model}\label{sec:datamodel}
+
+Figure~\ref{fig:data} shows the running example used throughout the paper: a \noun{Movie} table and a \noun{Company} table, together with their decomposition into binary relations.
+
+\begin{figure*}
+\centering
+\begin{subfigure}[t]{0.67\textwidth}
+\vspace{0pt}
+\centering
+\begin{reltable}{|c|c|c|c|c|}
+ID & title & year & genre & company \headergap
+646 & Pulp Fiction & 1994 & Crime & 12 \\\hline
+478 & Saving Private Ryan & 1998 & War & 31 \\\hline
+583 & Titanic & 1997 & Romance & 7 \\\hline
+102 & The Godfather & 1972 & Crime & 7 \\\hline
+731 & Apocalypse Now & 1979 & War & 54
+\end{reltable}
+
+\vspace{0.6em}
+\begin{tabular}[t]{@{}c@{}}\code{movie}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & ID \headergap
+646 & 646 \\\hline 478 & 478 \\\hline 583 & 583 \\\hline 102 & 102 \\\hline 731 & 731
+\end{reltable}
+\end{tabular}\hspace{2.5pt}%
+\begin{tabular}[t]{@{}c@{}}\code{title}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & title \headergap
+646 & Pulp Fiction \\\hline 478 & Saving Private Ryan \\\hline 583 & Titanic \\\hline 102 & The Godfather \\\hline 731 & Apocalypse Now
+\end{reltable}
+\end{tabular}\hspace{2.5pt}%
+\begin{tabular}[t]{@{}c@{}}\code{year}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & year \headergap
+646 & 1994 \\\hline 478 & 1998 \\\hline 583 & 1997 \\\hline 102 & 1972 \\\hline 731 & 1979
+\end{reltable}
+\end{tabular}\hspace{2.5pt}%
+\begin{tabular}[t]{@{}c@{}}\code{genre}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & genre \headergap
+646 & Crime \\\hline 478 & War \\\hline 583 & Romance \\\hline 102 & Crime \\\hline 731 & War
+\end{reltable}
+\end{tabular}\hspace{2.5pt}%
+\begin{tabular}[t]{@{}c@{}}\code{company}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & company \headergap
+646 & 12 \\\hline 478 & 31 \\\hline 583 & 7 \\\hline 102 & 7 \\\hline 731 & 54
+\end{reltable}
+\end{tabular}
+\caption{The \noun{Movie} table (top) and its decomposition (bottom).}\label{fig:data-movie}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.3\textwidth}
+\vspace{0pt}
+\centering
+\begin{reltable}{|c|c|}
+ID & name \headergap
+7 & Paramount \\\hline
+12 & Miramax \\\hline
+31 & DreamWorks \\\hline
+54 & Zoetrope
+\end{reltable}
+
+\vspace{0.6em}
+\begin{tabular}[t]{@{}c@{}}\code{company}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & ID \headergap
+7 & 7 \\\hline 12 & 12 \\\hline 31 & 31 \\\hline 54 & 54
+\end{reltable}
+\end{tabular}\hspace{2.5pt}%
+\begin{tabular}[t]{@{}c@{}}\code{name}\\[1pt]
+\begin{reltable}{|c|c|}
+ID & name \headergap
+7 & Paramount \\\hline 12 & Miramax \\\hline 31 & DreamWorks \\\hline 54 & Zoetrope
+\end{reltable}
+\end{tabular}
+\caption{The \noun{Company} table (top) and its decomposition (bottom).}\label{fig:data-company}
+\end{subfigure}
+\caption{The running example. Each table is decomposed into one binary relation per column, keyed by the table's primary key, plus an identity relation on the key (\code{movie} and \code{company}). The \code{company} column of \noun{Movie} is a foreign key into \noun{Company}.}
+\label{fig:data}
+\Description{Two tables, each above its decomposition into two-column binary relations. The Movie table has columns ID, title, year, genre, and company for five movies; below it are the binary relations movie (ID to ID), title, year, genre, and company (ID to company ID). The Company table has columns ID and name for four companies; below it are the binary relations company (ID to ID) and name.}
+\end{figure*}
+
+\section{Prela Semantics}\label{sec:semantics}
+
+\subsubsection*{Relational Composition}
+
+Binary relations generalize functions to {\em multi-valued} functions, mapping each domain element to zero or more values.
+Functions are powerful because they compose: they can be chained to express complex transformations in terms of simpler ones.
+Likewise, binary relations compose through {\em relational composition}, expressed by Prela's \code{.select}.
+If $R$ maps $x$ to some $y$s and $S$ maps some of these $y$s to some $z$s, then the composition $R;S$ maps $x$ to those $z$s.
+More precisely, the composition of two binary relations $R$ and $S$ is the relation $R ; S := \{(x, z) : \exists y  \left ( R(x, y) \land S(y, z) \right ) \}$, equivalent to the join $\pi_{R.1, S.2}(R \bowtie_{R.2, S.1} S)$.
+
+\code{.select} models field access in an object-oriented data model.
+For example, \code{movie.select(title)} 
+
+Relational composition is at the heart of Prela.
+It is used primarily as a ``navigational'' operator, allowing us to access an entity's attributes or to follow a foreign-key reference.
+In fact, the distinction between looking up a movie's title and looking up the name of a movie's production company dissolves in Prela:
+\begin{lstlisting}
+movie.select(title)
+movie.select(company).select(name)
+\end{lstlisting}
+The first expression selects the \code{title} column of the \code{Movie} entity.
+The second selects the name column 
+The \code{company} column is a foreign-key reference to the \code{Company} entity and \code{name} is an attribute of \code{Company}.
+Both queries are illustrated in Figure~\ref{fig:comp}.
+
+\begin{figure}
+\centering
+\begin{subfigure}[t]{0.5\columnwidth}
+\centering
+\begin{reltable}{|c|c|}
+ID & title \headergap
+646 & Pulp Fiction \\\hline 478 & Saving Private Ryan \\\hline 583 & Titanic \\\hline 102 & The Godfather \\\hline 731 & Apocalypse Now
+\end{reltable}
+\caption{}\label{fig:comp-a}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.4\columnwidth}
+\centering
+\begin{reltable}{|c|c|}
+ID & name \headergap
+646 & Miramax \\\hline 478 & DreamWorks \\\hline 583 & Paramount \\\hline 102 & Paramount \\\hline 731 & Zoetrope
+\end{reltable}
+\caption{}\label{fig:comp-b}
+\end{subfigure}
+\caption{(a) \code{movie.select(title)}, which coincides with the \code{title} relation. (b) \code{movie.select(company).select(name)}, the composition of the \code{company} relation of \noun{Movie} with the \code{name} relation of \noun{Company}.}
+\label{fig:comp}
+\Description{Two two-column tables. (a) maps each movie ID to its title. (b) maps each movie ID to the name of its production company.}
+\end{figure}
+
+
+\subsubsection*{Product}
+
+% binary relations as columns
+% ties to TAR and expressive limitations
+% augmentation with fork operator -> recover RA/FOL
+% and as join and logical conjunction
+
+TAR is an algebra of binary relations, naturally modeling single-attribute columns.
+Yet RA is an algebra over $n$-ary relations.
+This may lead the reader to worry that TAR is not sufficiently expressive to serve as a foundation for a query language.
+How would TAR express a query outputting several columns, such as \code{SELECT title, year FROM movie}?
+
+Indeed, TAR is strictly less expressive than RA.
+While RA is relationally complete (i.e. capable of expressing any first-order query) TAR is not.
+Instead, TAR is equivalent in expressive power to the {\em three-variable fragment} of first-order logic.
+However, we can overcome this expressive limitation by enriching TAR with a {\em fork} operator.
+The fork of two relations $R$ and $S$ is the relation $\{(x, (y, z)): R(x, y) \land S(x, z)\}$.
+So-enriched, TAR recovers the full expressive power of first-order logic.
+In Prela, we implement the fork operator (which we call {\em product}) as \code{.and}.
+% TODO: add refs to the paragraph above
+% TODO: remove the "product" bit?
+
+Using \code{.and}, we can express the above SQL query as follows:
+\begin{lstlisting}
+movie.select(title.and(year))
+\end{lstlisting}
+This query is illustrated in Figure~\ref{fig:prod}.
+We see that \code{r.and(s)} essentially joins \code{r} and \code{s} on their first column and packs their second column into a tuple.
+
+\begin{figure}
+\centering
+\begin{reltable}{|c|c|}
+ID & (title, year) \headergap
+646 & (Pulp Fiction, 1994) \\\hline 478 & (Saving Private Ryan, 1998) \\\hline 583 & (Titanic, 1997) \\\hline 102 & (The Godfather, 1972) \\\hline 731 & (Apocalypse Now, 1979)
+\end{reltable}
+\caption{\code{movie.select(title.and(year))}.}
+\label{fig:prod}
+\Description{A two-column table mapping each movie ID to the pair of that movie's title and year.}
+\end{figure}
+
+In addition to joining columns, \code{.and} plays the role of logical {\em and}.
+We can see this by considering how \code{.and} behaves under \code{.with}:
+\begin{lstlisting}
+movie.with(year.eq(1997).and(genre.eq("Drama")))
+\end{lstlisting}
+Since \code{.and} is an inner join, the predicate keeps \code{(id, (year, genre))} pairs where \code{year} is 1997 {\em and} \code{genre} is ``Drama.''
+
+Note that although \code{r.and(s)} joins \code{r} with \code{s}, it incurs no performance cost when \code{r} and \code{s} are attributes of the same entity.
+In that case, \code{r} and \code{s} share key space, and so the join is positional.
+This allows Prela to implement the join by simply co-iterating the two columns.
+
+
+
+
+\subsubsection*{Inverse, Grouping, and Aggregation}
+
+The binary relation model leads to an elegant implementation of grouping and aggregation, using relational inverses.
+The {\em inverse} of a binary relation $R$ is the set of pairs $(y, x)$ such that $R(x, y)$.
+The relational inverse is implemented with Prela's \code{.inv} operator.
+
+Now consider the point of a grouping operation, for example \code{movie.group_by(genre)}.
+We want to map each value of \code{genre} to the corresponding movie IDs.
+Since many movies may have the same genre, we want a multi-valued function, i.e. a binary relation from \code{genre} to \code{movie}.
+This is precisely what \code{.inv} provides!
+Thus, we can implement \code{movie.group_by(genre)} as \code{genre.inv()}.\footnotemark
+\footnotetext{This is a slight simplification, which we'll correct later.}
+The results are illustrated in Figure~\ref{fig:grouping}.
+
+Note that while the inverse of a function is not in general a function, the inverse of a binary relation is always a binary relation.
+Thus, \code{movie.group_by(genre)} is a valid Prela value and can be freely composed with other binary relations.\footnotemark
+\footnotetext{Contrast this with SQL, where grouping must always be followed by aggregation.}
+For example, \code{movie.group_by(genre).select(year)} associates each movie's genre with that movie's year.
+
+\begin{figure}
+\centering
+\begin{subfigure}[t]{0.4\columnwidth}
+\centering
+\begin{reltable}{|c|c|}
+genre & ID \headergap
+Crime & 646 \\\hline Crime & 102 \\\hline Romance & 583 \\\hline War & 478 \\\hline War & 731
+\end{reltable}
+\caption{}\label{fig:grouping-a}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.4\columnwidth}
+\centering
+\begin{reltable}{|c|c|}
+genre & year \headergap
+Crime & 1994 \\\hline Crime & 1972 \\\hline Romance & 1997 \\\hline War & 1998 \\\hline War & 1979
+\end{reltable}
+\caption{}\label{fig:grouping-b}
+\end{subfigure}
+\caption{(a) \code{movie.group_by(genre)}, i.e.\ the inverse of the \code{genre} relation. (b) \code{movie.group_by(genre).select(year)}.}
+\label{fig:grouping}
+\Description{Two two-column tables. (a) is the inverse of the genre relation, mapping each genre to the IDs of the movies with that genre. (b) maps each genre to the years of the movies with that genre.}
+\end{figure}
+ 
+To aggregate along groups, Prela provides the \code{.fold} operator.
+\code{.fold} will be familiar to users of functional languages: it is essentially a group-wise \code{foldl}.
+It takes a closure \code{k} and a seed value for an accumulator \code{acc}.
+The result of \code{r.fold(acc, k)} maps each group to the result of folding \code{k} over that group's values.
+For example, this query finds the earliest movie of each genre:
+\begin{lstlisting}
+movie.group_by(genre)
+       .select(year)
+         .fold(u64::MAX, |acc, val| acc = acc.min(val)) 
+\end{lstlisting}
+\code{.fold} works with any Rust closure of the right type, and hence is very flexible.
+For convenience, Prela implements the most frequently used aggregation functions \code{min}, \code{max}, \code{sum}, \code{avg}, \code{count}, and \code{count_distinct}.
+Thus we can write:
+\begin{lstlisting}
+movie.group_by(genre).select(year).min()
+\end{lstlisting}
+
+% TODO: mention inv().with(.inv())?
+
+
+
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+
+\end{document}
