@@ -379,14 +379,13 @@ print(company.\ss(country).eq("[us]"))
 # 2, [us]
 \end{lstlisting}
 Finally, the \emph{restriction} operator \code{.where} allows us to use a relation as a predicate.
-\code{where(r, s)} filters the rows of \code{r}, retaining those whose second column is a key of \code{s}/appears in \code{s}.
-We can now treat our relation \code{company.s(country).eq("[us]")} as a predicate of \code{movie}:
+\code{where(r, s)} filters the rows of \code{r}, retaining those whose second column is a key of \code{s}:
 \begin{lstlisting}
 def where(r, s):
   d = dict(s)
   return [ (x, y) for x, y in r if y in d ]
 \end{lstlisting}
-Handing our predicate to \code{.where} turns it into a filter on movies:
+We can now treat our relation \code{company.s(country).eq("[us]")} as a predicate of \code{movie} by handing it to \code{.where}:
 \begin{lstlisting}
 print(movie.where(company.\ss(country).eq("[us]")))
 # 0, 0
