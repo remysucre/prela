@@ -289,11 +289,9 @@ We're now ready to introduce the first and most important operator in Prela, the
 Function composition works by applying one function first, then applying the other one to the output; the composition of two functions is a function.
 Likewise, the composition of two relations \code{r} and \code{s} is itself a relation, first mapping \code{x} under \code{r} to get some \code{y}, then mapping \code{y} under \code{s} for the final ``output''.
 This can be implemented by turning \code{s} into a dictionary \code{d}, iterating the \code{(x, y)} pairs in \code{r}, and finally outputting \code{(x, d[y])} if \code{y} is found in \code{d}:
-% TODO: note the similarity with hash join?
-% fyi, good ref on python dict implementation: https://stackoverflow.com/questions/327311/how-are-pythons-built-in-dictionaries-implemented/44509302#44509302
 \begin{lstlisting}
 def select(r, s):
-  d = dict(s)
+  d = dict(s) # a hash table keyed on the first column of s
   return [ (x, d[y]) for x, y in r if y in d ]
 \end{lstlisting}
 Using our example, the query below composes \code{movie} with \code{title} to get a relation mapping each movie ID to its title:
@@ -340,8 +338,7 @@ print(movie.\ss(company).\ss(id2row).\ss(country))
 # 1, [jp]
 # 2, [us]
 \end{lstlisting}
-Because joining via a foreign key almost always requires ``resolving'' an ID to a row, Prela automatically inserts that step so one can write the following,\footnote{Here we cheat by using the row numbers as company IDs.} which reads just like ``a movie's company's country'':
-% TODO: replace footnote with "Here we simulate this resolution by assuming ID == row."? I didn't understand the "cheating" point at first.
+Because joining via a foreign key almost always requires ``resolving'' an ID to a row, Prela automatically inserts that step so one can write the following,\footnote{Here we simulate this resolution by assuming ID == row.} which reads just like ``a movie's company's country'':
 \begin{lstlisting}
 print(movie.\ss(company).\ss(country))
 \end{lstlisting}
@@ -381,12 +378,9 @@ print(company.\ss(country).eq("[us]"))
 # 0, [us]
 # 2, [us]
 \end{lstlisting}
-Finally, the \emph{restriction} operator \code{.where} takes a predicate like the one above and filters another relation with it:
-% TODO: slightly confusing, since .where takes a _relation_, not a _predicate_. But the idea is that .where allows us to use relations as predicates, in a sense.
-% So I propose the following:
-% Finally, the restriction operator .with allows us to use a relation as a predicate.
-% `where(r, s)` filters the rows of r, retaining those whose second column is a key of s/appears in s
-% We can now treat our relation `company.s(country).eq("[us]")` as a predicate of `movie`:
+Finally, the \emph{restriction} operator \code{.where} allows us to use a relation as a predicate.
+\code{where(r, s)} filters the rows of \code{r}, retaining those whose second column is a key of \code{s}/appears in \code{s}.
+We can now treat our relation \code{company.s(country).eq("[us]")} as a predicate of \code{movie}:
 \begin{lstlisting}
 def where(r, s):
   d = dict(s)
