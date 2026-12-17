@@ -265,17 +265,11 @@ class Rel:
 
     def __and__(self, other):
         return Rel(and_(self.pairs, other.pairs))
-
-    def __iter__(self):
-        return iter(self.pairs)
-    
-    def __repr__(self):
-        return "\n".join(f"{x}, {y}" for x, y in self.pairs)
-        
 \end{lstlisting}
-%
+
 Each method simply forwards to an operator we will implement in Section~\ref{sec:semantics}.
-Note the \code{__and__} method overloads the \code{&} operator. 
+Note the \code{__and__} method overloads the \code{&} operator.\footnotemark
+\footnotetext{To run the code, we need to add the following dunder methods: \code|def __iter__(self): return iter(self.pairs)| and \code|def __repr__(self): return "\\n".join(f"\{x\}, \{y\}" for x, y in self.pairs)|.}
 
 The motivation for focusing on binary relations is that they generalize functions. 
 Functions are powerful because they {\em compose}, making them the building blocks of programs. 
