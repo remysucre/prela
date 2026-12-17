@@ -436,18 +436,21 @@ A vectorized database amortizes the overhead by implementing \code{Iterator.next
 Either approach takes a lot of effort to build, and it's why systems like DuckDB and Umbra exist.
 We only have 40 minutes left, so we need a shortcut---namely the {\em shortcut deforestation} technique from functional programming~\cite{DBLP:conf/fpca/GillLJ93}. 
 
-To keep things simple, let's suppose we're just dealing with lists of numbers, and we want to do two very simple things to them: \code{inc} adds 1 to every number, and \code{dbl} doubles them.
+To keep things simple, let's suppose we're just dealing with lists of numbers, and we want to do two very simple things to them: increment each element by 1, then double it.
+% \code{inc} adds 1 to every number, and \code{dbl} doubles them.
 That's pretty easy:
 \begin{lstlisting}[style=python]
 def inc(xs): return [x + 1 for x in xs]
 
 def dbl(xs): return [2 * x for x in xs]
 \end{lstlisting}
-Now, we can chain them together with \code{dbl(inc(xs))} which will do two steps in sequence.
-The problem is, because each function takes in a list and returns a list, our program produces an \emph{intermediate}, namely \code{inc(xs)}.
-This allocates a new list only to be thrown away by the call to \code{dbl}.
-Things only get worse when we chain together multiple calls to \code{inc} and \code{dbl}.
-A more efficient implementation would \emph{fuse} together the operations:
+We can now apply these two operations in sequence with \code{dbl(inc(xs))}.
+The problem is that our program unnecessarily allocates a list to hold the result of \code{inc(xs)}.
+The following implementation, which avoids this allocation by \emph{fusing} the two operations, is clearly more efficient:
+% The problem is, because each function takes in a list and returns a list, our program produces an \emph{intermediate}, namely \code{inc(xs)}.
+% This allocates a new list only to be thrown away by the call to \code{dbl}.
+% Things only get worse when we chain together multiple calls to \code{inc} and \code{dbl}.
+% A more efficient implementation would \emph{fuse} the operations together:
 \begin{lstlisting}[style=python]
 def inc_n_dbl(xs): return [2 * (x + 1) for x in xs]
 \end{lstlisting}
@@ -459,18 +462,22 @@ The key idea of CPS is to define operators that \emph{do} things instead of \emp
 \code{inc} and \code{dbl} as defined above each takes in a list and \emph{makes} a list.
 Instead, the CPS version of each operator takes in a list and an additional input \code{k}: this \code{k} is a function that the caller passes in, specifying what it wants to do with each element after the operator's work is done.
 \code{k} is called the \emph{continuation}.
-Let's look at some code:
+Here is what \code{inc} looks like in CPS:
+% Let's look at some code:
 \begin{lstlisting}[style=python]
 def inc(xs, k):
     for x in xs:
         k(x + 1)
 \end{lstlisting}
-Now suppose \code{k} is the \code{print} function, then \code{inc} as defined above will add 1 to each number, then print the result.
-Note that nothing is returned, and \code{inc} only does its job (adding 1) then performs what it's told to (apply \code{k}).
+Suppose \code{k} is the \code{print} function: then \code{inc} will consume the list, adding 1 to and printing each element.
+Note that nothing is returned and no additional list is allocated.
+\code{inc} simply does its own job (adding 1) before applying its continuation \code{k}.
 As an exercise, you can try and write down \code{dbl} in CPS style.
 
-But currently each of \code{inc} and \code{dbl} still takes in a list, and there's no obvious way to compose multiple operators.
-To do that, we replace \code{xs} with a ``child'' operator \code{op}:
+But how can we compose operators?
+\code{dbl} still requires a list as input, and \code{inc} no longer produces one.
+% But currently each of \code{inc} and \code{dbl} still takes in a list, and there's no obvious way to compose multiple operators.
+The solution is to replace \code{xs} with a ``child'' operator \code{op}:
 \begin{lstlisting}[style=python]
 def inc(op, k): op(lambda x: k(x + 1))
 
@@ -505,7 +512,7 @@ dbl(inc(dbl(inc(scan(xs)))), print)
 to get some practice thinking about CPS.
 In summary, the example shows that if we define operators modularly with CPS, inlining the definitions will automatically produce tightly fused compiled code.
 
-None of these is really new, and have been known to functional programmers for decades by the name of \emph{deforestation}~\cite{DBLP:conf/fpca/GillLJ93}.
+None of this is really new, and this technique has been known to functional programmers for decades by the name of \emph{deforestation}~\cite{DBLP:conf/fpca/GillLJ93}.
 But when implemented in Prela, something incredible happens: \emph{a clean CPS-style interpreter for Prela automagically recovers fast columnar execution when compiled!}
 
 As we have shown in earlier sections, the central design principle behind Prela is ``everything is a \emph{binary} relation''.
