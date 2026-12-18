@@ -21,7 +21,7 @@ pub fn queries() -> Vec<super::Entry> {
 // Optimizations:
 // Instesd of grouping by a `(returnflag: str, status: str)` tuple, we encode the tuples into a `usize`
 // before grouping, thus reducing the required allocations.
-// In addition, since the maximal value of this `usize` is 281, we can treat the `group_by` index as
+// In addition, since the maximal value of this `usize` is 281, we can treat the group key as
 // a dense key over a universe of size 282 and use a `dense_fold` instead of a `fold`.
 fn q1(db: &'static Tpch) -> String {
     let Lineitem {
@@ -37,23 +37,22 @@ fn q1(db: &'static Tpch) -> String {
 
     let mut rows: Vec<(usize, (f64, f64, f64, f64, f64, i64))> = Vec::new();
 
-    db.lineitem
-        .with(shipdate.le(19980902))
-        .group_by(returnflag.and(l_status).map(|(rf, ls): (&str, &str)| {
-            ((rf.as_bytes()[0].wrapping_sub(b'A') as usize) << 4)
-                | (ls.as_bytes()[0].wrapping_sub(b'F') as usize)
-        }))
-        .select(quantity.and(extendedprice).and(discount).and(tax))
-        .dense_fold(
-            282,
-            (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0_i64),
-            |(qty, ext, di, dp, chg, n), (((q, e), dc), tx)| {
-                let dp_inc = e * (1.0 - dc);
-                let chg_inc = dp_inc * (1.0 + tx);
-                (qty + q, ext + e, di + dc, dp + dp_inc, chg + chg_inc, n + 1)
-            },
-        )
-        .drive(|k, v| rows.push((k, v)));
+    Lineitem::by(returnflag.and(l_status).map(|(rf, ls): (&str, &str)| {
+        ((rf.as_bytes()[0].wrapping_sub(b'A') as usize) << 4)
+            | (ls.as_bytes()[0].wrapping_sub(b'F') as usize)
+    }))
+    .with(shipdate.le(19980902))
+    .select(quantity.and(extendedprice).and(discount).and(tax))
+    .dense_fold(
+        282,
+        (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0_i64),
+        |(qty, ext, di, dp, chg, n), (((q, e), dc), tx)| {
+            let dp_inc = e * (1.0 - dc);
+            let chg_inc = dp_inc * (1.0 + tx);
+            (qty + q, ext + e, di + dc, dp + dp_inc, chg + chg_inc, n + 1)
+        },
+    )
+    .drive(|k, v| rows.push((k, v)));
 
     rows.sort_by_key(|r| r.0);
     join_lines(rows.iter().map(|(k, (qty, ext, di, dp, chg, n))| {
@@ -117,10 +116,8 @@ fn q2(db: &'static Tpch) -> String {
             .eq("EUROPE")
     };
 
-    let min_per_part = db
-        .partsupp
+    let min_per_part = PartSupp::by(ps_part)
         .with(eu())
-        .group_by(ps_part)
         .select(supplycost)
         .dense_fold(
             db.part.id.n,
@@ -245,29 +242,26 @@ fn q9(db: &'static Tpch) -> String {
         &db.part.with(p_name.filt(|n: &str| n.contains("green"))),
     );
 
-    let sc: HashIdx<_, _> = db
-        .partsupp
-        .group_by(ps_part.select(&green_parts).and(ps_supplier))
+    let sc: HashIdx<_, _> = PartSupp::by(ps_part.select(&green_parts).and(ps_supplier))
         .select(supplycost)
         .collect();
 
-    db.lineitem
-        .with(l_part.select(&green_parts))
-        .group_by(
-            l_supplier
-                .select(s_nation)
-                .and(l_order.select(o_date).map(|d: i64| d / 10_000)),
-        )
-        .select(
-            extendedprice
-                .and(discount)
-                .and(quantity)
-                .and(l_part.and(l_supplier).select(&sc)),
-        )
-        .fold(0.0_f64, |a, (((e, dc), q), cost)| {
-            a + e * (1.0 - dc) - cost * q
-        })
-        .drive(|(id, d), v| rows.push(((db.nation.name.get(id.idx()).unwrap(), d), v)));
+    Lineitem::by(
+        l_supplier
+            .select(s_nation)
+            .and(l_order.select(o_date).map(|d: i64| d / 10_000)),
+    )
+    .with(l_part.select(&green_parts))
+    .select(
+        extendedprice
+            .and(discount)
+            .and(quantity)
+            .and(l_part.and(l_supplier).select(&sc)),
+    )
+    .fold(0.0_f64, |a, (((e, dc), q), cost)| {
+        a + e * (1.0 - dc) - cost * q
+    })
+    .drive(|(id, d), v| rows.push(((db.nation.name.get(id.idx()).unwrap(), d), v)));
 
     rows.sort_by(|((n1, y1), _), ((n2, y2), _)| n1.cmp(n2).then(y2.cmp(y1)));
     join_lines(
@@ -289,8 +283,7 @@ fn q12(db: &'static Tpch) -> String {
     } = &db.lineitem;
     let Order { priority, .. } = &db.order;
 
-    let result = db
-        .lineitem
+    let result = Lineitem::by(shipmode)
         .with(
             receiptdate
                 .during(19940101, 19950101)
@@ -298,7 +291,6 @@ fn q12(db: &'static Tpch) -> String {
                 .and(shipdate.and(commitdate).filt(|(s, c)| s < c))
                 .and(commitdate.and(receiptdate).filt(|(c, r)| c < r)),
         )
-        .group_by(shipmode)
         .select(l_order)
         .select(priority)
         .fold((0_i64, 0_i64), |(h, l), pr| {
@@ -329,7 +321,7 @@ fn q13(db: &'static Tpch) -> String {
     let mut n_with = 0i64;
     let n_cust = db.customer.id.n;
 
-    db.order
+    Order::by(o_customer)
         .with(
             o_customer
                 .filt(|c| c != Dense::NONE)
@@ -340,7 +332,6 @@ fn q13(db: &'static Tpch) -> String {
                     }),
                 ),
         )
-        .group_by(o_customer)
         .dense_fold(n_cust, 0_i64, |a, _| a + 1)
         .drive(|_, c| {
             *dist.entry(c).or_insert(0) += 1;
@@ -379,9 +370,7 @@ fn q17(db: &'static Tpch) -> String {
         )
     };
 
-    let tpp: HashIdx<_, _> = db
-        .lineitem
-        .group_by(l_part.with(qual_parts())) // restrict to qual parts
+    let tpp: HashIdx<_, _> = Lineitem::by(l_part.with(qual_parts())) // restrict to qual parts
         .select(quantity)
         .fold((0.0_f64, 0_i64), |(s, n), q| (s + q, n + 1))
         .map(|(s, n)| 0.2 * s / n as f64)
@@ -418,8 +407,7 @@ fn q18(db: &'static Tpch) -> String {
 
     let mut rows: Vec<(Id<Order>, (f64, ((f64, i64), (&str, Id<Customer>))))> = Vec::new();
 
-    db.lineitem
-        .group_by(l_order)
+    Lineitem::by(l_order)
         .select(quantity)
         .dense_fold(db.order.id.n, 0.0_f64, |a, q| a + q)
         .gt(300.0)
@@ -516,9 +504,7 @@ fn q21(db: &'static Tpch) -> String {
         )
     };
 
-    let state = db
-        .lineitem
-        .group_by(l_order)
+    let state = Lineitem::by(l_order)
         .select(l_supplier.and(commitdate).and(receiptdate))
         .dense_fold(db.order.id.n, (0, 0), track);
 
@@ -527,7 +513,7 @@ fn q21(db: &'static Tpch) -> String {
         &db.supplier.with(s_nation.select(n_name).eq("SAUDI ARABIA")),
     );
 
-    db.lineitem
+    Lineitem::by(l_supplier)
         .with(l_supplier.select(&saudi))
         .with(commitdate.and(receiptdate).filt(|(c, r)| c < r))
         .with(
@@ -537,7 +523,6 @@ fn q21(db: &'static Tpch) -> String {
                 all & Q21_MULTI != 0 && late != 0 && late & Q21_MULTI == 0
             }))),
         )
-        .group_by(l_supplier)
         .fold(0_i64, |a, _| a + 1)
         .and(s_name)
         .drive(|_, (c, n)| rows.push((n, c)));
@@ -573,11 +558,10 @@ fn q22(db: &'static Tpch) -> String {
 
     let mut rows: Vec<(&str, (i64, f64))> = Vec::new();
 
-    db.customer
+    Customer::by(&prefix)
         .with((&prefix).is_in(codes))
         .with(c_acctbal.gt(avg))
-        .minus(Bitset::over(&db.customer, o_customer))
-        .group_by(&prefix)
+        .with(db.customer.minus(Bitset::over(&db.customer, o_customer)))
         .select(c_acctbal)
         .fold((0_i64, 0.0_f64), |(cnt, sm), ab| (cnt + 1, sm + ab))
         .drive(|k, v| rows.push((k, v)));

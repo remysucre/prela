@@ -91,10 +91,8 @@ fn q1(db: &'static Tpch) -> String {
         ..
     } = &db.lineitem;
 
-    let grouped = db
-        .lineitem
+    let grouped = Lineitem::by(returnflag.and(l_status))
         .with(shipdate.le(19980902))
-        .group_by(returnflag.and(l_status))
         .select(quantity.and(extendedprice).and(discount).and(tax))
         .fold(
             (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0_i64),
@@ -251,21 +249,19 @@ fn q3(db: &'static Tpch) -> String {
     } = &db.order;
     let Customer { mktsegment, .. } = &db.customer;
 
-    let revenue = db
-        .lineitem
-        .with(
-            shipdate
-                .and(l_order.select(o_date))
-                .filt(|(s, d): (i64, i64)| (s > 19950315) & (d < 19950315))
-                .and(l_order.select(o_customer).select(mktsegment).eq("BUILDING")),
-        )
-        .group_by(
-            l_order
-                .and(l_order.select(o_date))
-                .and(l_order.select(shippriority)),
-        )
-        .select(extendedprice.and(discount))
-        .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
+    let revenue = Lineitem::by(
+        l_order
+            .and(l_order.select(o_date))
+            .and(l_order.select(shippriority)),
+    )
+    .with(
+        shipdate
+            .and(l_order.select(o_date))
+            .filt(|(s, d): (i64, i64)| (s > 19950315) & (d < 19950315))
+            .and(l_order.select(o_customer).select(mktsegment).eq("BUILDING")),
+    )
+    .select(extendedprice.and(discount))
+    .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
     let mut rows: Vec<(((Id<Order>, i64), i64), f64)> = Vec::new();
     revenue.drive(|k, v| rows.push((k, v)));
     rows.sort_by(|(((_, da), _), ra), (((_, db_), _), rb)| {
@@ -311,11 +307,9 @@ fn q4(db: &'static Tpch) -> String {
         .with(commitdate.and(receiptdate).filt(|(c, r)| c < r))
         .select(l_order)
         .collect::<MatSet<_>>();
-    let counts = db
-        .order
+    let counts = Order::by(priority)
         .with(o_date.during(19930701, 19931001))
         .with(late_order)
-        .group_by(priority)
         .fold(0_i64, |a, _| a + 1);
     let mut rows: Vec<(&str, i64)> = Vec::new();
     counts.drive(|k, v| rows.push((k, v)));
@@ -337,7 +331,7 @@ fn q5(db: &'static Tpch) -> String {
     // region = ASIA (the inner `.with`), and customer nation = supplier
     // nation (the `.filt`, then `.map` keeps the shared nation). A row
     // whose key probe yields nothing drops out, so the key doubles as a
-    // filter; only the order-date window rides on the receiver set.
+    // filter; only the order-date window is left to the `.with`.
     let Lineitem {
         order: l_order,
         supplier: l_supplier,
@@ -363,20 +357,18 @@ fn q5(db: &'static Tpch) -> String {
     } = &db.nation;
     let Region { name: r_name, .. } = &db.region;
 
-    let result = db
-        .lineitem
-        .with(l_order.select(o_date).during(19940101, 19950101))
-        .group_by(
-            l_supplier
-                .select(s_nation)
-                .with(n_region.select(r_name).eq("ASIA"))
-                .and(l_order.select(o_customer).select(c_nation))
-                .filt(|(s, c)| s == c)
-                .map(|(s, _)| s)
-                .select(n_name),
-        )
-        .select(extendedprice.and(discount))
-        .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
+    let result = Lineitem::by(
+        l_supplier
+            .select(s_nation)
+            .with(n_region.select(r_name).eq("ASIA"))
+            .and(l_order.select(o_customer).select(c_nation))
+            .filt(|(s, c)| s == c)
+            .map(|(s, _)| s)
+            .select(n_name),
+    )
+    .with(l_order.select(o_date).during(19940101, 19950101))
+    .select(extendedprice.and(discount))
+    .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
     let mut rows: Vec<(&str, f64)> = Vec::new();
     result.drive(|k, v| rows.push((k, v)));
     rows.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
@@ -406,24 +398,22 @@ fn q7(db: &'static Tpch) -> String {
     } = &db.supplier;
     let Nation { name: n_name, .. } = &db.nation;
 
-    let result = db
-        .lineitem
-        .group_by(
-            shipdate
-                .between(19950101, 19961231)
-                .map(|d: i64| d / 10000)
-                .and(
-                    l_supplier
-                        .select(s_nation)
-                        .select(n_name)
-                        .and(l_order.select(o_customer).select(c_nation).select(n_name))
-                        .filt(|(s, c)| {
-                            (s == "FRANCE" && c == "GERMANY") || (s == "GERMANY" && c == "FRANCE")
-                        }),
-                ),
-        )
-        .select(extendedprice.and(discount))
-        .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
+    let result = Lineitem::by(
+        shipdate
+            .between(19950101, 19961231)
+            .map(|d: i64| d / 10000)
+            .and(
+                l_supplier
+                    .select(s_nation)
+                    .select(n_name)
+                    .and(l_order.select(o_customer).select(c_nation).select(n_name))
+                    .filt(|(s, c)| {
+                        (s == "FRANCE" && c == "GERMANY") || (s == "GERMANY" && c == "FRANCE")
+                    }),
+            ),
+    )
+    .select(extendedprice.and(discount))
+    .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
     let mut rows: Vec<((i64, (&str, &str)), f64)> = Vec::new();
     result.drive(|k, v| rows.push((k, v)));
     rows.sort_by(|((y1, (s1, c1)), _), ((y2, (s2, c2)), _)| {
@@ -473,31 +463,29 @@ fn q8(db: &'static Tpch) -> String {
     let Region { name: r_name, .. } = &db.region;
     let Part { ty: p_ty, .. } = &db.part;
 
-    let result = db
-        .lineitem
-        .with(l_part.select(p_ty).eq("ECONOMY ANODIZED STEEL"))
-        .group_by(
-            l_order
-                .with(
-                    o_customer
-                        .select(c_nation)
-                        .select(n_region)
-                        .select(r_name)
-                        .eq("AMERICA"),
-                )
-                .select(o_date.between(19950101, 19961231))
-                .map(|d: i64| d / 10000),
-        )
-        .select(
-            extendedprice
-                .and(discount)
-                .and(l_supplier.select(s_nation).select(n_name)),
-        )
-        .fold((0.0_f64, 0.0_f64), |(b, t), ((e, dc), nm)| {
-            let v = e * (1.0 - dc);
-            (b + if nm == "BRAZIL" { v } else { 0.0 }, t + v)
-        })
-        .map(|(b, t)| b / t);
+    let result = Lineitem::by(
+        l_order
+            .with(
+                o_customer
+                    .select(c_nation)
+                    .select(n_region)
+                    .select(r_name)
+                    .eq("AMERICA"),
+            )
+            .select(o_date.between(19950101, 19961231))
+            .map(|d: i64| d / 10000),
+    )
+    .with(l_part.select(p_ty).eq("ECONOMY ANODIZED STEEL"))
+    .select(
+        extendedprice
+            .and(discount)
+            .and(l_supplier.select(s_nation).select(n_name)),
+    )
+    .fold((0.0_f64, 0.0_f64), |(b, t), ((e, dc), nm)| {
+        let v = e * (1.0 - dc);
+        (b + if nm == "BRAZIL" { v } else { 0.0 }, t + v)
+    })
+    .map(|(b, t)| b / t);
     let mut rows: Vec<(i64, f64)> = Vec::new();
     result.drive(|k, v| rows.push((k, v)));
     rows.sort_by_key(|r| r.0);
@@ -529,37 +517,30 @@ fn q9(db: &'static Tpch) -> String {
     } = &db.supplier;
     let Nation { name: n_name, .. } = &db.nation;
 
-    let sc: HashIdx<_, _> = db
-        .partsupp
-        .group_by(
-            ps_part
-                .with(p_name.filt(|n: &str| n.contains("green")))
-                .and(ps_supplier),
-        )
-        .select(supplycost)
-        .collect();
+    let sc: HashIdx<_, _> = PartSupp::by(
+        ps_part
+            .with(p_name.filt(|n: &str| n.contains("green")))
+            .and(ps_supplier),
+    )
+    .select(supplycost)
+    .collect();
     let cost_per_li = l_part.and(l_supplier).select(&sc);
-    // The `sc` probe misses on non-green parts, so restricting the receiver
-    // by it culls ~95% of the scan before the group key's nation/year
-    // navigation; the payload re-probes it for the cost value.
-    let result = db
-        .lineitem
-        .with(&cost_per_li)
-        .group_by(
-            l_supplier
-                .select(s_nation)
-                .select(n_name)
-                .and(l_order.select(o_date).map(|d: i64| d / 10000)),
-        )
-        .select(
-            (&cost_per_li)
-                .and(extendedprice)
-                .and(discount)
-                .and(quantity),
-        )
-        .fold(0.0_f64, |a, (((cost, e), dc), q)| {
-            a + e * (1.0 - dc) - cost * q
-        });
+    let result = Lineitem::by(
+        l_supplier
+            .select(s_nation)
+            .select(n_name)
+            .and(l_order.select(o_date).map(|d: i64| d / 10000)),
+    )
+    .with(&cost_per_li)
+    .select(
+        (&cost_per_li)
+            .and(extendedprice)
+            .and(discount)
+            .and(quantity),
+    )
+    .fold(0.0_f64, |a, (((cost, e), dc), q)| {
+        a + e * (1.0 - dc) - cost * q
+    });
     let mut rows: Vec<((&str, i64), f64)> = Vec::new();
     result.drive(|k, v| rows.push((k, v)));
     rows.sort_by(|((n1, y1), _), ((n2, y2), _)| n1.cmp(n2).then(y2.cmp(y1)));
@@ -595,14 +576,12 @@ fn q10(db: &'static Tpch) -> String {
     } = &db.customer;
     let Nation { name: n_name, .. } = &db.nation;
 
-    let revenue = db
-        .lineitem
+    let revenue = Lineitem::by(l_order.select(o_customer))
         .with(
             returnflag
                 .eq("R")
                 .and(l_order.select(o_date).during(19931001, 19940101)),
         )
-        .group_by(l_order.select(o_customer))
         .select(extendedprice.and(discount))
         .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc))
         .and(
@@ -653,10 +632,8 @@ fn q11(db: &'static Tpch) -> String {
     } = &db.supplier;
     let Nation { name: n_name, .. } = &db.nation;
 
-    let value_per_part = db
-        .partsupp
+    let value_per_part = PartSupp::by(ps_part)
         .with(ps_supplier.select(s_nation).select(n_name).eq("GERMANY"))
-        .group_by(ps_part)
         .select(supplycost.and(availqty))
         .fold(0.0, |a, (c, q)| a + c * (q as f64));
     let threshold = 0.0001 * (&value_per_part).fold_flat(0.0, |a, v| a + v);
@@ -686,8 +663,7 @@ fn q12(db: &'static Tpch) -> String {
     } = &db.lineitem;
     let Order { priority, .. } = &db.order;
 
-    let result = db
-        .lineitem
+    let result = Lineitem::by(shipmode)
         .with(
             shipmode
                 .is_in(["MAIL", "SHIP"])
@@ -699,7 +675,6 @@ fn q12(db: &'static Tpch) -> String {
                 )
                 .and(receiptdate.during(19940101, 19950101)),
         )
-        .group_by(shipmode)
         .select(l_order.select(priority))
         .fold((0_i64, 0_i64), |(h, l), pr| {
             let is_high = pr == "1-URGENT" || pr == "2-HIGH";
@@ -720,10 +695,8 @@ fn q13(db: &'static Tpch) -> String {
         ..
     } = &db.order;
 
-    let count_per_cust = db
-        .order
+    let count_per_cust = Order::by(o_customer)
         .with(o_comment.nrx("special.*requests"))
-        .group_by(o_customer)
         .dense_fold_outer(db.customer.id.n, 0_i64, |a, _| a + 1);
     // Histogram: invert (c_count ← customer) and count customers per c_count.
     let dist = count_per_cust.inv().fold(0_i64, |a, _| a + 1);
@@ -750,10 +723,8 @@ fn q15(db: &'static Tpch) -> String {
         ..
     } = &db.supplier;
 
-    let revenue = db
-        .lineitem
+    let revenue = Lineitem::by(l_supplier)
         .with(shipdate.during(19960101, 19960401))
-        .group_by(l_supplier)
         .select(extendedprice.and(discount))
         .fold(0.0_f64, |a, (e, dc)| a + e * (1.0 - dc));
     let max_rev = (&revenue).fold_flat(0.0, f64::max);
@@ -785,8 +756,7 @@ fn q16(db: &'static Tpch) -> String {
         comment: s_comment, ..
     } = &db.supplier;
 
-    let counts = db
-        .partsupp
+    let counts = PartSupp::by(ps_part.select(brand.and(p_ty).and(size)))
         .with(
             ps_part
                 .with(
@@ -797,7 +767,6 @@ fn q16(db: &'static Tpch) -> String {
                 )
                 .and(ps_supplier.select(s_comment).nrx("Customer.*Complaints")),
         )
-        .group_by(ps_part.select(brand.and(p_ty).and(size)))
         .select(ps_supplier)
         .count_distinct();
     let mut rows: Vec<(((&str, &str), i64), u64)> = Vec::new();
@@ -831,9 +800,7 @@ fn q17(db: &'static Tpch) -> String {
         brand, container, ..
     } = &db.part;
 
-    let tpp: HashIdx<_, _> = db
-        .lineitem
-        .group_by(l_part)
+    let tpp: HashIdx<_, _> = Lineitem::by(l_part)
         .select(quantity)
         .fold((0.0_f64, 0_i64), |(s, n), q| (s + q, n + 1))
         .map(|(s, n)| 0.2 * s / n as f64)
@@ -870,9 +837,7 @@ fn q18(db: &'static Tpch) -> String {
     } = &db.order;
     let Customer { name: c_name, .. } = &db.customer;
 
-    let result = db
-        .lineitem
-        .group_by(l_order)
+    let result = Lineitem::by(l_order)
         .select(quantity)
         .fold(0.0_f64, |a, q| a + q)
         .gt(300.0)
@@ -990,10 +955,8 @@ fn q20(db: &'static Tpch) -> String {
     } = &db.supplier;
     let Nation { name: n_name, .. } = &db.nation;
 
-    let sum_qty = db
-        .lineitem
+    let sum_qty = Lineitem::by(l_part.and(l_supplier))
         .with(shipdate.during(19940101, 19950101))
-        .group_by(l_part.and(l_supplier))
         .select(quantity)
         .fold(0.0_f64, |a, q| a + q);
     let threshold = ps_part.and(ps_supplier).select(&sum_qty).map(|s| 0.5 * s);
@@ -1053,19 +1016,18 @@ fn q21(db: &'static Tpch) -> String {
         .lineitem
         .with(commitdate.and(receiptdate).filt(|(c, r)| c < r));
     // multi_supp: order has >1 distinct supplier across all its lines.
-    let multi_supp = db
-        .lineitem
-        .group_by(l_order)
+    let multi_supp = Lineitem::by(l_order)
         .select(l_supplier)
         .count_distinct()
         .gt(1);
     // only_late: among the order's LATE lines, exactly one distinct supplier.
-    let only_late = (&late)
-        .group_by(l_order)
+    let only_late = Lineitem::by(l_order)
+        .with(&late)
         .select(l_supplier)
         .count_distinct()
         .eq(1);
-    let counts = (&late)
+    let counts = Lineitem::by(l_supplier)
+        .with(&late)
         .with(
             l_supplier
                 .select(s_nation)
@@ -1073,7 +1035,6 @@ fn q21(db: &'static Tpch) -> String {
                 .eq("SAUDI ARABIA")
                 .and(l_order.with(o_status.eq("F").and(multi_supp).and(only_late))),
         )
-        .group_by(l_supplier)
         .fold(0_i64, |a, _| a + 1)
         .and(s_name);
     let mut rows: Vec<(Id<Supplier>, (i64, &str))> = Vec::new();
@@ -1110,10 +1071,10 @@ fn q22(db: &'static Tpch) -> String {
         .fold_flat((0.0_f64, 0_i64), |(s, n), v| (s + v, n + 1));
     let avg = sum_p / cnt_p as f64;
     let custs_with_orders: MatSet<_> = o_customer.collect();
-    let counts = (&prefix_ok)
+    let counts = Customer::by(&prefix)
+        .with(&prefix_ok)
         .with(c_acctbal.gt(avg))
-        .minus(custs_with_orders)
-        .group_by(&prefix)
+        .with(db.customer.minus(custs_with_orders))
         .select(c_acctbal)
         .fold((0_i64, 0.0_f64), |(cnt, sm), ab| (cnt + 1, sm + ab));
     let mut rows: Vec<(&str, (i64, f64))> = Vec::new();
@@ -1167,8 +1128,8 @@ fn q2(db: &'static Tpch) -> String {
             .eq("EUROPE"),
     );
     // Correlated min: cheapest EUROPE supplycost per part.
-    let min_per_part = (&eu_ps)
-        .group_by(ps_part)
+    let min_per_part = PartSupp::by(ps_part)
+        .with(&eu_ps)
         .select(supplycost)
         .fold(f64::INFINITY, |a, c| if c < a { c } else { a });
     // Project per PS row → (acct, sname, nname, pkey, mfgr, addr, phone, comm)

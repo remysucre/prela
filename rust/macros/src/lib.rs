@@ -120,6 +120,17 @@ pub fn derive_into_query(item: TokenStream) -> TokenStream {
                 self.#key_ident
             }
         }
+
+        impl #name {
+            #[inline(always)]
+            pub fn by<S: ::prela::engine::IntoQuery>(s: S) -> ::prela::engine::InvStream<S::Q>
+            where
+                S::Q: ::prela::engine::Query<D = <#key_ty as ::prela::engine::Query>::D>,
+                <S::Q as ::prela::engine::Query>::R: Eq + ::std::hash::Hash,
+            {
+                ::prela::engine::QueryExt::inv(s)
+            }
+        }
     }
     .into()
 }

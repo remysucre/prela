@@ -142,6 +142,8 @@ impl Dense for usize {
     }
 }
 
+/// TODO: this is basically the row_number type?
+/// Or can be non-dense
 #[repr(transparent)]
 pub struct Id<E: 'static>(pub usize, pub PhantomData<E>);
 
@@ -734,6 +736,7 @@ impl<E: 'static> Probe for Ident<E> {
 // identity relation
 // Like `Ident`, but for an arbitrary col
 // currently used to include row info in window function payload
+// TODO: is this still needed?
 pub struct Same<D>(pub PhantomData<D>);
 impl<D> Same<D> {
     #[inline(always)]

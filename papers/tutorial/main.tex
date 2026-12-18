@@ -436,26 +436,24 @@ A vectorized database amortizes the overhead by implementing \code{Iterator.next
 Either approach takes a lot of effort to build, and it's why systems like DuckDB and Umbra exist.
 We only have 40 minutes left, so we need a shortcut---namely the {\em shortcut deforestation} technique from functional programming~\cite{DBLP:conf/fpca/GillLJ93}. 
 
-To keep things simple, let's suppose we're just dealing with lists of numbers, and we want to do two very simple things to them: increment each element by 1, then double it.
+To start off, let's suppose we want to write a program that increments and then doubles every number in a given list.
 % \code{inc} adds 1 to every number, and \code{dbl} doubles them.
-That's pretty easy:
+Here's a straightforward approach:
 \begin{lstlisting}[style=python]
 def inc(xs): return [x + 1 for x in xs]
-
 def dbl(xs): return [2 * x for x in xs]
 \end{lstlisting}
 We can now apply these two operations in sequence: \code{dbl(inc(xs))}.
+Simple, but inefficient.
 The problem is that our program unnecessarily allocates a list to hold the result of \code{inc(xs)}.
 The following implementation, which avoids this by \emph{fusing} the two operations, is more efficient:
-% The problem is, because each function takes in a list and returns a list, our program produces an \emph{intermediate}, namely \code{inc(xs)}.
-% This allocates a new list only to be thrown away by the call to \code{dbl}.
-% Things only get worse when we chain together multiple calls to \code{inc} and \code{dbl}.
-% A more efficient implementation would \emph{fuse} the operations together:
 \begin{lstlisting}[style=python]
 def inc_n_dbl(xs): return [2 * (x + 1) for x in xs]
 \end{lstlisting}
-Of course, we can't write down every possible combination of operators like this.
-Is there a way to define each operator modularly, yet still have them compose into tightly fused operations automatically?
+However, this approaches sacrifices flexibility for efficiency.
+What if we want to double first and increment second, or double twice?
+We cannot write down every possible combination of operators ahead of time.
+Is there a way to define each operator modularly, yet still have them automatically compose into tightly fused operations?
 Yes, if we use a bit of magic from functional compilers---continuation-passing style (CPS).
 
 The key idea of CPS is to define operators that \emph{do} things instead of \emph{making} things.
@@ -463,20 +461,19 @@ The key idea of CPS is to define operators that \emph{do} things instead of \emp
 Instead, the CPS version of each operator takes in a list and an additional input \code{k}: this \code{k} is a function that the caller passes in, specifying what it wants to do with each element after the operator's work is done.
 \code{k} is called the \emph{continuation}.
 Here is what \code{inc} looks like in CPS:
-% Let's look at some code:
 \begin{lstlisting}[style=python]
 def inc(xs, k):
     for x in xs:
         k(x + 1)
 \end{lstlisting}
-Suppose \code{k} is the \code{print} function: then \code{inc} will consume the list, adding 1 to and printing each element.
+Suppose \code{k} is the \code{print} function: then \code{inc} will consume the list, incrementing then printing each element.
 Note that nothing is returned and no additional list is allocated.
 \code{inc} simply does its own job (adding 1) before applying its continuation \code{k}.
 As an exercise, you can try and write down \code{dbl} in CPS style.
 
 But how can we compose operators?
-\code{dbl} still requires a list as input, and \code{inc} no longer produces one.
-% But currently each of \code{inc} and \code{dbl} still takes in a list, and there's no obvious way to compose multiple operators.
+\code{dbl} still requires a list as input, but \code{inc} no longer produces one.
+
 The solution is to replace \code{xs} with a ``child'' operator \code{op}:
 \begin{lstlisting}[style=python]
 def inc(op, k): op(lambda x: k(x + 1))
@@ -489,7 +486,7 @@ def scan(xs, k):
 \end{lstlisting}
 Intuitively, \code{inc} now trusts its child \code{op} to do its job, namely, that \code{op} will apply the continuation it receives to each item.
 So instead of iterating over \code{xs}, \code{inc} simply tags the \code{+ 1} step onto the continuation and passes it to \code{op}.
-I've also defined a ``source'' operator \code{scan} that connects the input list to the operators.
+We've also defined a ``source'' operator \code{scan} that connects the input list to the operators.
 Let's see the code in action.
 \begin{enumerate}
   \item Start by calling \code{inc(scan(xs), print)}.\footnote{\code{scan(xs)} stands for \code{lambda k: scan(xs, k)}, i.e., it is the curried application of \code{scan} to \code{xs}. Similarly for \code{inc(scan(xs))} below which curries \code{inc} with \code{scan(xs)}.}
@@ -503,7 +500,7 @@ Now let's try a longer chain \code{dbl(inc(scan(xs)), print)}:
   \item Expanding \code{inc} gets us \code{scan(xs, lambda x: print((x + 1) * 2))}.
   \item Finally, expanding \code{scan} gets us \code{for x in xs: print((x + 1) * 2)}.
 \end{enumerate}
-Notice how I used the word \emph{expand}---in a compiled language with inlining, the compiler will actually unfold the code as we did above, and an operator chain gets compiled down to a fused loop in the end!
+Notice the use of the word \emph{expand}---in a compiled language with inlining, the compiler will actually unfold the code as we did above, and an operator chain gets compiled down to a fused loop in the end!
 You can try expanding longer chains like:
 \begin{lstlisting}
 dbl(inc(dbl(inc(scan(xs)))), print)
@@ -571,7 +568,7 @@ for y in lhs[x]:
     for z in rhs[x]:
         k((y, z))
 \end{lstlisting}
-This is what will happen if you look up \code{x} in $R \Join_{R.x = S.x} S$.
+This is what will happen if you look up \code{x} in $R \bowtie_{R.x = S.x} S$.
 
 Finally, we come to the ``source'' operators \code{scan_id} and \code{probe}.
 \code{scan_id} is \code{scan} but specialized for a dense ID relation where we only store \code{n}: it simply increments \code{i} from 0 to \code{n - 1} and applies \code{k} to \code{(i, i)}.
