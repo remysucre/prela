@@ -432,7 +432,7 @@ Our current implementation is simple but slow, because each operator materialize
 The standard solution to this is the iterator model~\cite{DBLP:journals/tkde/Graefe94}, where each operator implements an \emph{Iterator} interface that streams intermediate tables row by row instead of materializing them.
 But implementing the iterator model naively still incurs overhead: every call to \code{Iterator.next()} triggers a dynamic dispatch, which costs vtable lookups and destroys cache locality.
 There are two standard remedies: vectorization and compilation~\cite{DBLP:conf/cidr/BonczZN05,DBLP:journals/pvldb/Neumann11,DBLP:journals/pvldb/KerstenLKNPB18}.
-A vectorized database amortizes the overhead by implementing \code{Iterator.next_batch()} which returns a whole batch of data that can be processed together; a compiled database, well, compiles the incoming query directly to fast machine code that runs without any dynamic dispatch.
+A vectorized database amortizes the overhead by implementing \code{Iterator.next_batch()} which returns a whole batch of data that can be processed together; a compiled database compiles the incoming query directly to fast machine code that runs without any dynamic dispatch.
 Either approach takes a lot of effort to build, and it's why systems like DuckDB and Umbra exist.
 We only have 40 minutes left, so we need a shortcut---namely the {\em shortcut deforestation} technique from functional programming~\cite{DBLP:conf/fpca/GillLJ93}. 
 
@@ -444,9 +444,9 @@ def inc(xs): return [x + 1 for x in xs]
 
 def dbl(xs): return [2 * x for x in xs]
 \end{lstlisting}
-We can now apply these two operations in sequence with \code{dbl(inc(xs))}.
+We can now apply these two operations in sequence: \code{dbl(inc(xs))}.
 The problem is that our program unnecessarily allocates a list to hold the result of \code{inc(xs)}.
-The following implementation, which avoids this allocation by \emph{fusing} the two operations, is clearly more efficient:
+The following implementation, which avoids this by \emph{fusing} the two operations, is more efficient:
 % The problem is, because each function takes in a list and returns a list, our program produces an \emph{intermediate}, namely \code{inc(xs)}.
 % This allocates a new list only to be thrown away by the call to \code{dbl}.
 % Things only get worse when we chain together multiple calls to \code{inc} and \code{dbl}.
@@ -559,7 +559,7 @@ for (x, y) in lhs:
     for z in rhs[y]:
         k(x, z)
 \end{lstlisting}
-Which is exactly a hash join and a projection that throws away \code{y}.
+which is exactly a hash join and a projection that throws away \code{y}.
 
 Next, \code{product} itself is a relation supporting lookup, and so are its arguments.
 To lookup \code{x} in a product, we first look it up from the \code{lhs} which gets us a bunch of \code{y}s.
@@ -573,7 +573,7 @@ for y in lhs[x]:
 \end{lstlisting}
 This is what will happen if you look up \code{x} in $R \Join_{R.x = S.x} S$.
 
-Finally, we have the ``source'' operators \code{scan_id} and \code{probe}.
+Finally, we come to the ``source'' operators \code{scan_id} and \code{probe}.
 \code{scan_id} is \code{scan} but specialized for a dense ID relation where we only store \code{n}: it simply increments \code{i} from 0 to \code{n - 1} and applies \code{k} to \code{(i, i)}.
 \code{probe} represents an input relation that supports looking up a primary key \code{i} and which is backed by a dense vector, so looking up an ID \code{i} simply indexes \code{col[i]} and applies \code{k} to the value.
 
