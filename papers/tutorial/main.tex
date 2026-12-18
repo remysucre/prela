@@ -473,7 +473,6 @@ As an exercise, you can try and write down \code{dbl} in CPS style.
 
 But how can we compose operators?
 \code{dbl} still requires a list as input, but \code{inc} no longer produces one.
-
 The solution is to replace \code{xs} with a ``child'' operator \code{op}:
 \begin{lstlisting}[style=python]
 def inc(op, k): op(lambda x: k(x + 1))
