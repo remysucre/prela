@@ -1,0 +1,76 @@
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{listings}
+
+\definecolor{CodeKeyword}{HTML}{D73A49}
+\definecolor{CodeFunction}{HTML}{4B69C6}
+\definecolor{CodeString}{HTML}{298E0D}
+\definecolor{CodeComment}{HTML}{8A8A8A}
+
+\lstdefinelanguage{Prela}{
+  sensitive=true,
+  morekeywords=[1]{where,Rel,with,and,eq,select,gt,lt,filt,reduce,fold,fold_flat,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,__init__,__and__,__iter__,__repr__},
+  morekeywords=[2]{class,def,for,in,let,fn,if,else,match,return,mut,move,true,false},
+  morecomment=[l]{//},
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+
+\lstdefinestyle{prela}{
+  language=Prela,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeFunction}\bfseries},
+  keywordstyle=[2]{\color{CodeKeyword}\bfseries},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+  literate={\\ss}{{{\color{CodeFunction}\bfseries s}}}1,
+}
+
+\lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
+
+\newcommand{\code}{\lstinline[style=prela,breaklines=true,breakatwhitespace=true,postbreak={}]}
+
+\title{Compositionality in Query Languages}
+\author{Yisu Remy Wang}
+\affiliation{%
+  \institution{UCLA}
+  \city{}
+  \state{}
+  \country{}
+}
+\email{remywang@cs.ucla.edu}
+
+\begin{document}
+\maketitle
+
+When we complain about SQL, we often complain about its lack of compositionality.
+But what exactly does it mean for a language to be compositional?
+And what should a compositional query language look like?
+In this short article, we make an attempt at a practical---if not completely rigorous---definition of compositionality in query languages.
+To make our discussion intuitive and concrete, we will follow three prototypical languages as guides: SQL, SaneQL (as an example for a language based on the Relational Algebra), and our new query language Prela~\cite{}.
+
+We will start by considering an example query We will start by considering an example query
+
+\begin{figure}
+\begin{lstlisting}
+lineitem.with(part.select(type).eq("ECONOMY ANODIZED STEEL"))
+        .group_by(
+           order.with(customer.select(nation)
+                              .select(region)
+                              .select(name).eq("USA"))
+                .select(date.between(19950101, 19961231))
+                .map(|date| date/10000)) # extract year
+        .select(extendedprice
+                .and(discount)
+                .and(supplier.select(nation).select(name)))
+        .reduce(|(price, discount, country)| {
+                    let v = price * (1.0 - discount)
+                    sum(country=="BRAZIL" ? v : 0) / sum(v) })
+\end{lstlisting}
+\caption{TPC-H Q8 in Prela}
+\end{figure}
+
+\end{document}
