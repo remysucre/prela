@@ -1,4 +1,5 @@
 \documentclass[sigconf,nonacm]{acmart}
+\usepackage{simplebnf}
 \usepackage{listings}
 
 \definecolor{CodeKeyword}{HTML}{D73A49}
@@ -36,7 +37,7 @@
 \title{Compositionality in Query Languages}
 \author{Yisu Remy Wang}
 \affiliation{%
-  \institution{UCLA}
+  \institution{University of California, Los Angeles}
   \city{}
   \state{}
   \country{}
@@ -48,29 +49,131 @@
 
 When we complain about SQL, we often complain about its lack of compositionality.
 But what exactly does it mean for a language to be compositional?
-And what should a compositional query language look like?
 In this short article, we make an attempt at a practical---if not completely rigorous---definition of compositionality in query languages.
-To make our discussion intuitive and concrete, we will follow three prototypical languages as guides: SQL, SaneQL (as an example for a language based on the Relational Algebra), and our new query language Prela~\cite{}.
+% To make our discussion intuitive and concrete, we will follow three prototypical languages as guides: SQL, SaneQL (as an example for a language based on the relational algebra), and our new query language Prela~\cite{}.
 
-We will start by considering an example query We will start by considering an example query
+We will start by considering the example Prela query at the top right of this page.
+At first glance, the query appears as if SQL got into a grisly accident: keywords like \code{select}, \code{where}, and \code{group_by} are strewn all over the place!
+This is possible precisely because Prela is compositional: the argument of \code{group_by}, for example, is a subquery with its own \code{where} and \code{select} clauses.
+In fact, the argument and receiver to every method call are either subqueries, constants (like \code{"STEEL"} and \code{19950101}), or (in the case of \code{reduce}) a function. 
+This suggests a first definition of compositionality:
+% 
+\begin{quote}
+(Attempt 1)
+\emph{A query language is compositional, if parts of the query can be replaces by subqueries.}
+\end{quote}
+% 
+By this definition, SQL {\em would} be considered compositional, as it supports subqueries!
+But intuition tells us SQL's compositionality is weaker than what's shown in our example Prela query.
+My favorite analogy to explain this phenomenon is that Prela is compositional like LEGO bricks, where you can plug anything into any other thing;
+whereas SQL is more like \textsf{IKEA} furniture---try to plug a subquery into the \code{GROUP BY} clause and it will break. 
+% That suggests a second attempt at defining compositionality:
+% % 
+% \begin{quote}
+% (Attempt 2)
+% \emph{A query language is compositional, if \textbf{any} part of the query can be replaced by a subquery.}
+% \end{quote}
+% % 
+% But this definition is now too strict!
+% We can't replace the constant \code{"STEEL"} with a subquery in Figure~\ref{fig:ex}, for example.
+
+Our previous failure suggests that compositionality is not binary, but rather a {\em spectrum}.
+We can therefore refine our definition:
+% SQL and Prela both enjoy some degree of compositionality, but the latter is {\em more} compositional. 
+% With this, we arrive at our final answer:
+% 
+\begin{quote}
+\emph{A query language is \textbf{more} compositional, if \textbf{more} parts of the query can be replaced by subqueries.}
+\end{quote}
+% 
+Concretely, we consider Prela more compositional because its \code{where}, \code{select}, \code{group_by}, etc., clauses can all be directly replaced by subqueries, while none of the equivalent constructs in SQL admit subqueries.
+To be a bit more formal, we can look into the grammar of the respective query languages.
+Prela's grammar would look something like this:
+% 
+\[
+Q \gets R \mid Q\texttt{.where}(Q) \mid Q\texttt{.select}(Q) \mid Q\texttt{.group\_by}(Q) \mid \cdots
+\]
+% 
+% \begin{bnf}
+%   $Q$ : \textsf{Query} ::=
+%   | $R$                          : relation
+%   | $Q$\code{.where(}$Q$\code{)} : restriction
+%   | $Q$\code{.select(}$Q$\code{)} : composition
+%   % | $Q$\code{.and(}$Q$\code{)} : product
+%   | $Q$\code{.group_by(}$Q$\code{)} : grouping
+%   | \ldots
+% \end{bnf}
+% 
+Note how the nonterminal $Q$ appears recursively in the {\em same} production rule. 
+In comparison, although SQL allows a subquery to be nested within the \code{WHERE} clause, its grammar is more complex:
+%
+% \[
+\begin{align}
+Q & \gets \texttt{SELECT}\ \cdots\ \texttt{FROM}\ \cdots\ \texttt{WHERE}\ \mathit{Cond} \mid \cdots \\
+\mathit{Cond} & \gets \cdots \mid \texttt{EXISTS}\ Q \mid \cdots \label{eq:grammar}
+\end{align}
+% \]
+%
+In particular we now require a {\em mutual} recursion between two production rules.
+
+Let us step back for a moment: now that we have a reasonable definition of compositionality, why does it matter if a language is compositional?
+The literal meaning of {\em compose} is to construct something complex from simple parts.
+A more compositional language therefore makes it easier to construct large queries from smaller ones. 
+We can see this in action by refactoring and breaking up our example query into the third snippet on the right: the content of the original \code{where} and \code{group_by} clauses can be directly factored out and saved to variables, and the \code{where} clause within the \code{group_by} can be further factored out.
+While similar refactoring is also possible in SQL (last snippet), we would have to carefully wrap factored-out subqueries in keywords like \code{SELECT}, \code{EXISTS}, and \code{IN}, etc., as suggested by the grammar rule~\ref{eq:grammar}.
+Back to the analogy, Prela queries can be composed simply by snapping subqueries together directly like LEGO bricks, while assembling SQL subqueries require screws and nails.
 
 \begin{figure}
 \begin{lstlisting}
-lineitem.with(part.select(type).eq("ECONOMY ANODIZED STEEL"))
+lineitem.where(part.select(type).eq("STEEL"))
         .group_by(
-           order.with(customer.select(nation)
-                              .select(region)
-                              .select(name).eq("USA"))
-                .select(date.between(19950101, 19961231))
-                .map(|date| date/10000)) # extract year
-        .select(extendedprice
-                .and(discount)
-                .and(supplier.select(nation).select(name)))
-        .reduce(|(price, discount, country)| {
-                    let v = price * (1.0 - discount)
-                    sum(country=="BRAZIL" ? v : 0) / sum(v) })
+           order.where(customer.select(nation).eq("BRAZIL"))
+                .select(date.between(19950101, 19961231)))
+        .select(price * (1 - discount)).reduce(sum)
 \end{lstlisting}
-\caption{TPC-H Q8 in Prela}
+\hrule
+\begin{lstlisting}[language=SQL,emph={WITH},emphstyle={\color{CodeFunction}\bfseries}]
+  SELECT o_orderdate, SUM(l_extendedprice * (1 - l_discount))
+    FROM lineitem, part, orders, customer, nation
+   WHERE l_partkey = p_partkey AND l_orderkey = o_orderkey
+     AND o_custkey = c_custkey AND c_nationkey = n_nationkey
+     AND p_type = 'STEEL' AND n_name = 'BRAZIL'
+     AND o_orderdate BETWEEN DATE '1995-01-01'
+                         AND DATE '1996-12-31'
+GROUP BY o_orderdate
+\end{lstlisting}
+\hrule
+\begin{lstlisting}
+let part_is_steel    = part.select(type).eq("STEEL")
+let customer_from_br = customer.select(nation).eq("BRAZIL")
+let order_date       = order.where(customer_from_br)
+                            .select(date.between(19950101, 
+                                                 19961231))
+lineitem.where(part_is_steel).group_by(order_date)
+        .select(price * (1 - discount)).reduce(sum)
+\end{lstlisting}
+\hrule
+\begin{lstlisting}[language=SQL,emph={WITH},emphstyle={\color{CodeFunction}\bfseries}]
+WITH part_is_steel AS (
+  SELECT p_partkey FROM part WHERE p_type = 'STEEL'),
+customer_from_br AS (
+  SELECT c_custkey FROM customer, nation
+   WHERE c_nationkey = n_nationkey AND n_name = 'BRAZIL'),
+order_date AS (
+  SELECT o_orderkey, o_orderdate FROM orders
+   WHERE o_custkey IN
+          (SELECT c_custkey FROM customer_from_br)
+     AND o_orderdate BETWEEN DATE '1995-01-01'
+                         AND DATE '1996-12-31')
+  SELECT o_orderdate, SUM(l_extendedprice * (1-l_discount))
+    FROM lineitem, order_date
+   WHERE l_orderkey = o_orderkey
+     AND l_partkey IN (SELECT p_partkey FROM part_is_steel)
+GROUP BY o_orderdate
+\end{lstlisting}
+% \caption{TPC-H Q8 before refactoring, in Prela (1st) and SQL (2nd), and after refactoring, in Prela (3rd) and SQL (4th).}\label{fig:ex}
 \end{figure}
 
+% flush floats before acmart balances the last page (otherwise they get lost)
+\clearpage
 \end{document}
