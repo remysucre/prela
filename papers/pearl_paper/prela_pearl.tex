@@ -1,7 +1,9 @@
-\expandafter\def\csname ver@hyperxmp.sty\endcsname{}
-\documentclass[sigconf,screen,pbalance]{cidr-2027}
-\expandafter\let\csname ver@hyperxmp.sty\endcsname\relax
-\usepackage{hyperxmp}
+\documentclass[acmsmall,screen,anonymous,review]{acmart}
+% Require acmart v2.22 or later; to update: sudo tlmgr update acmart
+\IfClassAtLeastTF{acmart}{2026/11/24}{}{%
+  \PackageError{prela}{acmart v2.22 (2026/11/24) or later is required}{%
+    Update it with: sudo tlmgr update acmart}}
+\citestyle{acmnumeric}
 
 \usepackage{listings}
 \usepackage{tablefootnote}
@@ -73,9 +75,14 @@
   {\\\hline\end{tabular}\endgroup}
 \newcommand{\headergap}{\\\hline\noalign{\vskip 2pt}\hline}
 
+\setcopyright{none}
+\acmJournal{PACMPL}
+\acmYear{2027}
+
 \begin{document}
 
 \title{Prela: a Relational Pearl}
+\subtitle{Functional Pearl}
 
 \author{Paul Talma}
 \affiliation{%
@@ -123,7 +130,8 @@ Figure~\ref{fig:data} shows the running example used throughout the paper: a \no
 
 \begin{figure*}
 \centering
-\begin{subfigure}[t]{0.67\textwidth}
+\small
+\begin{subfigure}[t]{\textwidth}
 \vspace{0pt}
 \centering
 \begin{reltable}{|c|c|c|c|c|}
@@ -167,8 +175,10 @@ ID & company \headergap
 \end{reltable}
 \end{tabular}
 \caption{The \noun{Movie} table (top) and its decomposition (bottom).}\label{fig:data-movie}
-\end{subfigure}\hfill
-\begin{subfigure}[t]{0.3\textwidth}
+\end{subfigure}
+
+\vspace{0.8em}
+\begin{subfigure}[t]{\textwidth}
 \vspace{0pt}
 \centering
 \begin{reltable}{|c|c|}
