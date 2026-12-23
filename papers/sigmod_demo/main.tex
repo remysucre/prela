@@ -1,0 +1,119 @@
+% SIGMOD 2027 demonstration track
+% Call: https://2027.sigmod.org/calls_sigmod_demos.shtml
+%  - 4 US-letter pages max, INCLUDING bibliography (same for camera-ready)
+%  - sigconf at 9pt; do not alter margins, column gap, or line spacing
+%  - single-blind: author names and affiliations must be present
+%  - optional video (<= 5 min): put its URL in the abstract
+\documentclass[sigconf,9pt,screen]{acmart}
+
+\usepackage{listings}
+
+\definecolor{CodeKeyword}{HTML}{D73A49}
+\definecolor{CodeFunction}{HTML}{4B69C6}
+\definecolor{CodeString}{HTML}{298E0D}
+\definecolor{CodeComment}{HTML}{8A8A8A}
+
+\lstdefinelanguage{Prela}{
+  sensitive=true,
+  morekeywords=[1]{with,and,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,min,max,sum,avg,count,count_distinct},
+  morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\lstdefinestyle{prela}{
+  language=Prela,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeFunction}\bfseries},
+  keywordstyle=[2]{\color{CodeKeyword}\bfseries},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+  literate={\\ss}{{{\color{CodeFunction}\bfseries s}}}1,
+}
+
+\lstdefinelanguage{PlainSQL}{
+  sensitive=false,
+  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit,like,between,case,when,then,else,end,date},
+  morekeywords=[2]{min,max,count,sum,avg,extract},
+  morecomment=[l]{--},
+  morestring=[b]',
+}
+
+\lstdefinestyle{sql}{
+  language=PlainSQL,
+  basicstyle=\ttfamily\small,
+  keywordstyle=[1]{\color{CodeKeyword}\bfseries},
+  keywordstyle=[2]{\color{CodeFunction}},
+  stringstyle=\color{CodeString},
+  commentstyle=\color{CodeComment}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+}
+
+\newcommand{\pkw}[1]{\textcolor{CodeFunction}{\textbf{#1}}}
+
+\lstset{style=prela,aboveskip=6pt,belowskip=6pt,xleftmargin=0pt}
+
+\newcommand{\code}{\lstinline[style=prela]}
+\newcommand{\sql}{\lstinline[style=sql]}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+% Placeholders: replace with the ACM rights-form output on acceptance.
+\setcopyright{acmlicensed}
+\copyrightyear{2027}
+\acmYear{2027}
+\acmDOI{XXXXXXX.XXXXXXX}
+\acmISBN{978-1-4503-XXXX-X/2027/06}
+\acmConference[SIGMOD '27]{International Conference on Management of Data}{June 13--18, 2027}{Huntington Beach, CA, USA}
+
+\begin{document}
+
+\title{Prela \todo{demo title}}
+
+\author{Yisu Remy Wang}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Computer Science}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+\author{Paul Talma}
+\affiliation{%
+  \institution{University of California, Los Angeles}
+  \department{Department of Philosophy}
+  \city{Los Angeles}
+  \state{CA}
+  \country{USA}}
+
+\begin{abstract}
+\todo{abstract, with video URL if there is one}
+\end{abstract}
+
+% \begin{CCSXML} ... \end{CCSXML}  generate at https://dl.acm.org/ccs
+\ccsdesc[500]{Information systems~Query languages}
+\keywords{query languages, relational algebra, compositionality}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+\todo{problem, target users, novelty; cite prior Prela publications~\cite{prela-cidr27}}
+
+\section{System Overview}\label{sec:system}
+\todo{architecture, functionality, key techniques; state which parts are implemented and which are not yet}
+
+\section{Demonstration}\label{sec:demo}
+\todo{what the audience sees, how they interact, scenario or script}
+
+\section{Conclusion}\label{sec:conclusion}
+\todo{conclusion}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
