@@ -168,7 +168,7 @@ my \name    = [(1, "Wiseau-Films"), (2, "Filmirage")];
 my \country = [(1, "US"), (2, "IT")];
 \end{lstlisting}
 % 
-And also a \lstinline[language=PrelaSQL]{company} column to the \lstinline[language=PrelaSQL]{Movie} table (that's why we keep ``table'' names capitalized):
+We also add a \lstinline[language=PrelaSQL]{company} column to the \lstinline[language=PrelaSQL]{Movie} table (that's why we keep ``table'' names capitalized):
 % 
 \begin{lstlisting}
 my \company = [(646, 1), (478, 2)];
@@ -189,7 +189,7 @@ multi sub infix:<·>(@r, @s) { @r SELECT @s }
 \begin{lstlisting}[language=PrelaSQL]
 Movie WHERE company·country == "US"
         AND keyword == "romance"
-     SELECT title AND company·name;
+     SELECT title AND company·name
 -- (646, ("The Room", "Wiseau-Films"))
 \end{lstlisting}
 % 
@@ -202,7 +202,7 @@ Movie WHERE keyword == "romance"
 \end{lstlisting}
 % 
 We have some space left for an ad: if you like our {\em deconstructivist} SQL, you'll also like the new Prela query language~\cite{prela-cidr27}. 
-The idea behind this article and Prela comes from Tarski who got it from Schr\"oder and Peirce who got it from De Morgan~\cite{DBLP:journals/jsyml/Tarski41,Maddux1991-MADTOO}. 
+The main idea behind this article and Prela comes from Tarski, who got it from Schr\"oder and Peirce, who got it from De Morgan~\cite{DBLP:journals/jsyml/Tarski41,Maddux1991-MADTOO}. 
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
