@@ -13,7 +13,7 @@
 }
 % SQL, but with year as a plain identifier (must be uppercase here)
 \lstdefinelanguage{PrelaSQL}[]{SQL}{deletekeywords={YEAR}}
-\lstset{language=Raku, basicstyle=\ttfamily\small, showstringspaces=false,
+\lstset{language=Raku, basicstyle=\ttfamily\small, showstringspaces=false, commentstyle=\color{black!60},
   basewidth=0.5em,
   literate={·}{{\textperiodcentered}}1}
 
@@ -33,7 +33,7 @@ This table:
 \begin{center}
 \begin{tabular}{cccc}
 % \toprule
-\textsf{ID} & \textsf{title} & \textsf{year} & \textsf{keyword} \\
+\textsf{\textbf{ID}} & \textsf{\textbf{title}} & \textsf{\textbf{year}} & \textsf{\textbf{keyword}} \\
 \midrule
 646 & The Room & 2003 & romance \\
 478 & Troll 2 & 1990 & goblins \\
@@ -148,7 +148,7 @@ Here are some movie companies:
 \begin{center}
 \begin{tabular}{ccc}
 % \toprule
-\textsf{ID} & \textsf{name} & \textsf{country} \\
+\textsf{\textbf{ID}} & \textsf{\textbf{name}} & \textsf{\textbf{country}} \\
 \midrule
 1 & Wiseau-Films & US \\
 2 & Filmirage & IT \\
