@@ -1,0 +1,210 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{listings}
+\lstdefinelanguage{Raku}{
+  morekeywords={my,our,has,sub,method,multi,class,role,grammar,rule,token,
+    regex,if,elsif,else,unless,with,without,for,loop,while,until,given,when,
+    default,return,gather,take,where,is,does,use,say,infix,prefix,postfix},
+  sensitive=true,
+  alsoletter={-},
+  morecomment=[l]{\#},
+  morestring=[b]',
+  morestring=[b]",
+}
+% SQL, but with year as a plain identifier (must be uppercase here)
+\lstdefinelanguage{PrelaSQL}[]{SQL}{deletekeywords={YEAR}}
+\lstset{language=Raku, basicstyle=\ttfamily\small, showstringspaces=false,
+  basewidth=0.5em,
+  literate={·}{{\textperiodcentered}}1}
+
+\title{I'm Tearing You Apart, SQL!}
+
+\begin{document}
+\maketitle
+
+% \begin{quote}
+% \emph{You are tearing me apart, Lisa!}\\
+% \hspace*{\fill}--- Tommy Wiseau, \emph{The Room}
+% \end{quote}
+% \noindent
+To tear apart SQL we first have to tear apart its tables.
+This table:
+% 
+\begin{center}
+\begin{tabular}{ccc}
+% \toprule
+ID & title & year \\
+\midrule
+646 & The Room & 2003 \\
+478 & Troll 2 & 1990 \\
+% \bottomrule
+\end{tabular}
+\end{center}
+% 
+becomes 3 binary relations, each mapping the ID to one column (the ID column becomes the identity), represented as lists of tuples:
+% 
+\begin{lstlisting}
+my \Movie   = [(646, 646), (478, 478)];
+my \title   = [(646, "The Room"), (478, "Troll 2")];
+my \year    = [(646, 2003), (478, 1990)];
+\end{lstlisting}
+% 
+Let's start with the simplest SQL query \lstinline[language=PrelaSQL]{SELECT title FROM Movie}.
+Lots of people don't like how the \lstinline[language=PrelaSQL]{FROM} clause comes after \lstinline[language=PrelaSQL]{SELECT}, so we'll fix that and write:
+% 
+\begin{lstlisting}[language=PrelaSQL]
+Movie SELECT title
+-- (646, "The Room"), (478, "Troll 2")
+\end{lstlisting}
+% 
+We implement \lstinline[language=PrelaSQL]{SELECT} as an infix function over binary relations:
+% 
+\begin{lstlisting}
+sub infix:<SELECT>(@r, @s)
+    is looser(&infix:<max>) is assoc<left> {
+    [@r.map: -> ($x, $y) {
+        |@s.grep(*[0] eqv $y).map({ ($x, .[1]) })}]}
+\end{lstlisting}
+% 
+If you don't speak Gremlin,\footnote{https://buttondown.com/hillelwayne/archive/raku-a-language-for-gremlins/} the above says this in Parseltongue:
+% 
+\begin{lstlisting}[language=Python]
+def SELECT(r, s):
+  return [(x, z) for x, y in r for k, z in s if k == y]
+\end{lstlisting}
+% 
+We return multiple attributes with:
+% 
+\begin{lstlisting}[language=PrelaSQL]
+Movie SELECT title AND year
+-- (646, ("The Room", 2003)),
+-- (478, ("Troll 2", 1990))
+\end{lstlisting}
+% 
+\hrule
+% 
+\begin{lstlisting}
+sub infix:<AND>(@r, @s)
+    is equiv(&infix:<max>) is assoc<left> {
+    [@r.map: -> ($x, $y) {
+        |@s.grep(*[0] eqv $x).map({ ($x, ($y, .[1])) })}]}
+\end{lstlisting}
+\hrule
+\begin{lstlisting}[language=Python]
+def AND(r, s):
+  return [(x, (y, z)) for x, y in r for k, z in s if k == x]
+\end{lstlisting}
+% 
+Next up is the \lstinline[language=PrelaSQL]{WHERE} clause, but before that we first handle predicates by overloading comparison:
+% 
+\begin{lstlisting}
+multi sub infix:<==>(@r, Str $v) { [@r.grep: *[1] eq $v] }
+multi sub infix:<< > >>(@r, Int $v) { [@r.grep: *[1] > $v] }
+\end{lstlisting}
+\hrule
+\begin{lstlisting}[language=Python]
+def eq(r, v): return [(x, y) for x, y in r if y == v]
+def gt(r, v): return [(x, y) for x, y in r if y > v]
+\end{lstlisting}
+% 
+With that, \lstinline[language=PrelaSQL]{WHERE} is just a semijoin:
+% 
+\begin{lstlisting}[language=PrelaSQL]
+Movie WHERE year > 2000 SELECT title
+-- (646, "The Room")
+\end{lstlisting}
+% 
+\hrule
+% 
+\begin{lstlisting}
+sub infix:<WHERE>(@r, @s) 
+    is equiv(&infix:<SELECT>) is assoc<left> {
+    [@r.grep: -> ($x, $y) { @s.first(*[0] eqv $y) }]}
+\end{lstlisting}
+% \hrule
+\begin{lstlisting}[language=Python]
+def WHERE(r, s):
+  return [(x, y) for x, y in r if y in dict(s)]
+\end{lstlisting}
+% 
+Let's also tag our movies with keywords:
+% 
+\begin{lstlisting}
+my \keyword = [(646, "romance"), (478, "goblins")];
+\end{lstlisting}
+% 
+Incredibly, \lstinline[language=PrelaSQL]{AND} just works inside of \lstinline[language=PrelaSQL]{WHERE}!
+\begin{lstlisting}[language=PrelaSQL]
+Movie WHERE keyword == "romance" AND year > 2000
+      SELECT title AND year
+-- (646, ("The Room", 2003))
+\end{lstlisting}
+% 
+We can even move a predicate into the \lstinline[language=PrelaSQL]{SELECT} clause:
+% 
+\begin{lstlisting}[language=PrelaSQL]
+Movie WHERE keyword == "romance" 
+      SELECT title AND year > 2000
+-- (646, ("The Room", 2003))
+\end{lstlisting}
+% 
+One table's easy, how about two?
+Here are some movie companies:
+% 
+\begin{center}
+\begin{tabular}{ccc}
+% \toprule
+ID & name & country \\
+\midrule
+1 & Wiseau-Films & US \\
+2 & Filmirage & IT \\
+% \bottomrule
+\end{tabular}
+\end{center}
+% 
+\begin{lstlisting}
+my \Company = [(1, 1), (2, 2)];
+my \name    = [(1, "Wiseau-Films"), (2, "Filmirage")];
+my \country = [(1, "US"), (2, "IT")];
+\end{lstlisting}
+% 
+And also a \lstinline[language=PrelaSQL]{company} column to the \lstinline[language=PrelaSQL]{Movie} table (that's why we keep ``table'' names capitalized):
+% 
+\begin{lstlisting}
+my \company = [(646, 1), (478, 2)];
+\end{lstlisting}
+% 
+With two tables we need to implement join. But we already did!
+\begin{lstlisting}[language=PrelaSQL]
+Movie SELECT company SELECT name
+-- (646, "Wiseau-Films"), (478, "Filmirage")
+\end{lstlisting}
+% 
+We can get an even nicer syntax:
+% 
+\begin{lstlisting}
+multi sub infix:<·>(@r, @s) { @r SELECT @s }
+\end{lstlisting}
+\hrule
+\begin{lstlisting}[language=PrelaSQL]
+Movie WHERE company·country == "US"
+        AND keyword == "romance"
+     SELECT title AND company·name;
+-- (646, ("The Room", "Wiseau-Films"))
+\end{lstlisting}
+% 
+As before, we can refactor so we \textsf{DRY} (or \textsf{DRO}?):
+% 
+\begin{lstlisting}[language=PrelaSQL]
+Movie WHERE keyword == "romance"
+     SELECT title AND (company WHERE country == "US"
+                              SELECT name)
+\end{lstlisting}
+% 
+We have some space left for an ad: if you like our {\em deconstructivist} SQL, you'll also like the new Prela query language~\cite{prela-cidr27}. 
+The idea behind this article and Prela comes from Tarski who got it from Schr\"oder and Peirce who got it from De Morgan~\cite{DBLP:journals/jsyml/Tarski41,Maddux1991-MADTOO}. 
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
