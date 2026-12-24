@@ -108,9 +108,13 @@ Note how the nonterminal $Q$ appears recursively in the {\em same} production ru
 In comparison, although SQL allows a subquery to be nested within the \code{WHERE} clause, its grammar is more complex:
 %
 % \[
+% \begin{align}
+% Q & \gets \texttt{SELECT}\ \cdots\ \texttt{FROM}\ \cdots\ \texttt{WHERE}\ \mathit{Cond} \mid \cdots \\
+% \mathit{Cond} & \gets \cdots \mid \texttt{EXISTS}\ Q \mid \cdots \label{eq:grammar}
+% \end{align}
 \begin{align}
-Q & \gets \texttt{SELECT}\ \cdots\ \texttt{FROM}\ \cdots\ \texttt{WHERE}\ \mathit{Cond} \mid \cdots \\
-\mathit{Cond} & \gets \cdots \mid \texttt{EXISTS}\ Q \mid \cdots \label{eq:grammar}
+Q \gets \cdots\ \texttt{WHERE}\ \mathit{Cond} \mid \cdots \qquad 
+\mathit{Cond} \gets \texttt{EXISTS}\ Q \mid \cdots \label{eq:grammar}
 \end{align}
 % \]
 %
