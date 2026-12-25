@@ -12,10 +12,17 @@
   morestring=[b]",
 }
 % SQL, but with year as a plain identifier (must be uppercase here)
-\lstdefinelanguage{PrelaSQL}[]{SQL}{deletekeywords={YEAR}}
-\lstset{language=Raku, basicstyle=\ttfamily\small, showstringspaces=false, commentstyle=\color{black!60},
+\lstdefinelanguage{Prela}[]{SQL}{deletekeywords={YEAR}}
+\lstset{basicstyle=\ttfamily\small, showstringspaces=false, commentstyle=\color{black!60},
   basewidth=0.5em,
   literate={·}{{\textperiodcentered}}1}
+
+% Code snippets: one environment per language, plus \prela{...} for inline code
+\lstnewenvironment{rakucode}{\lstset{language=Raku}}{}
+\lstnewenvironment{prelacode}{\lstset{language=Prela}}{}
+\lstnewenvironment{pythoncode}{\lstset{language=Python}}{}
+% No argument here: \lstinline must read the {...} itself to keep it verbatim
+\newcommand{\prela}{\lstinline[language=Prela]}
 
 \title{I'm Tearing You Apart, SQL!}
 
@@ -43,104 +50,104 @@ This table:
 % 
 becomes 4 binary relations, each mapping the ID to one column (the ID column becomes the identity), represented as lists of tuples:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 my \Movie   = [(646, 646), (478, 478)];
 my \title   = [(646, "The Room"), (478, "Troll 2")];
 my \year    = [(646, 2003), (478, 1990)];
 my \keyword = [(646, "romance"), (478, "goblins")];
-\end{lstlisting}
+\end{rakucode}
 % 
-Let's start with the simplest SQL query \lstinline[language=PrelaSQL]{SELECT title FROM Movie}.
-Lots of people don't like how the \lstinline[language=PrelaSQL]{FROM} clause comes after \lstinline[language=PrelaSQL]{SELECT}, so we'll fix that and write:\footnote{The full source code is available at \url{https://repl.la/prela.pl}}
+Let's start with the simplest SQL query \prela{SELECT title FROM Movie}.
+Lots of people don't like how the \prela{FROM} clause comes after \prela{SELECT}, so we'll fix that and write:\footnote{The full source code is available at \url{https://repl.la/prela.pl}}
 % 
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie SELECT title
 -- (646, "The Room"), (478, "Troll 2")
-\end{lstlisting}
+\end{prelacode}
 % 
-We implement \lstinline[language=PrelaSQL]{SELECT} as an infix function over binary relations:
+We implement \prela{SELECT} as an infix function over binary relations:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 sub infix:<SELECT>(@r, @s)
     is looser(&infix:<max>) is assoc<left> {
     [do for @r X @s -> (($x, $y), ($k, $z)) {
         ($x, $z) if $k eqv $y }]}
-\end{lstlisting}
+\end{rakucode}
 % 
 If you don't speak gremlin,\footnote{\url{https://buttondown.com/hillelwayne/archive/raku-a-language-for-gremlins/}} the above basically says this:
 % 
-\begin{lstlisting}[language=Python]
+\begin{pythoncode}
 def SELECT(r, s):
   return [(x, z) for x, y in r for k, z in s if k == y]
-\end{lstlisting}
+\end{pythoncode}
 % 
-We return multiple attributes using \lstinline[language=PrelaSQL]{AND}:
+We return multiple attributes using \prela{AND}:
 % 
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie SELECT title AND year
 -- (646, ("The Room", 2003)),
 -- (478, ("Troll 2",  1990))
-\end{lstlisting}
+\end{prelacode}
 % 
 \hrule
 % 
-\begin{lstlisting}
+\begin{rakucode}
 sub infix:<AND>(@r, @s)
     is equiv(&infix:<max>) is assoc<left> {
     [do for @r X @s -> (($x, $y), ($k, $z)) {
         ($x, ($y, $z)) if $k eqv $x }]}
-\end{lstlisting}
+\end{rakucode}
 \hrule
-\begin{lstlisting}[language=Python]
+\begin{pythoncode}
 def AND(r, s):
   return [(x, (y, z)) for x, y in r for k, z in s if k == x]
-\end{lstlisting}
+\end{pythoncode}
 % 
-Next up is the \lstinline[language=PrelaSQL]{WHERE} clause, but before that we first implement predicates by overloading them:
+Next up is the \prela{WHERE} clause, but before that we first implement predicates by overloading them:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 multi sub infix:<==>(@r, Str $v) { [@r.grep: *[1] eq $v] }
 multi sub infix:<< > >>(@r, Int $v) { [@r.grep: *[1] > $v] }
-\end{lstlisting}
+\end{rakucode}
 \hrule
-\begin{lstlisting}[language=Python]
+\begin{pythoncode}
 def eq(r, v): return [(x, y) for x, y in r if y == v]
 def gt(r, v): return [(x, y) for x, y in r if y > v]
-\end{lstlisting}
+\end{pythoncode}
 % 
-With that, \lstinline[language=PrelaSQL]{WHERE} is just a semijoin:
+With that, \prela{WHERE} is just a semijoin:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 sub infix:<WHERE>(@r, @s) 
     is equiv(&infix:<SELECT>) is assoc<left> {
     [@r.grep: -> ($x, $y) { @s.first(*[0] eqv $y) }]}
-\end{lstlisting}
+\end{rakucode}
 % \hrule
-\begin{lstlisting}[language=Python]
+\begin{pythoncode}
 def WHERE(r, s):
   return [(x, y) for x, y in r if y in dict(s)]
-\end{lstlisting}
+\end{pythoncode}
 % 
 \hrule
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie WHERE year > 2000 SELECT title
 -- (646, "The Room")
-\end{lstlisting}
+\end{prelacode}
 % 
-Incredibly, \lstinline[language=PrelaSQL]{AND} just works inside of \lstinline[language=PrelaSQL]{WHERE}!
-\begin{lstlisting}[language=PrelaSQL]
+Incredibly, \prela{AND} just works inside of \prela{WHERE}!
+\begin{prelacode}
 Movie WHERE keyword == "romance" AND year > 2000
      SELECT title AND year
 -- (646, ("The Room", 2003))
-\end{lstlisting}
+\end{prelacode}
 % 
-We can even move a predicate into the \lstinline[language=PrelaSQL]{SELECT} clause:
+We can even move a predicate into the \prela{SELECT} clause:
 % 
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie WHERE keyword == "romance" 
      SELECT title AND year > 2000
 -- (646, ("The Room", 2003))
-\end{lstlisting}
+\end{prelacode}
 % 
 One table's easy, how about two?
 Here are some movie companies:
@@ -156,44 +163,44 @@ Here are some movie companies:
 \end{tabular}
 \end{center}
 % 
-\begin{lstlisting}
+\begin{rakucode}
 my \Company = [(1, 1), (2, 2)];
 my \name    = [(1, "Wiseau-Films"), (2, "Filmirage")];
 my \country = [(1, "US"), (2, "IT")];
-\end{lstlisting}
+\end{rakucode}
 % 
-We also add a \textsf{company} column to the \lstinline[language=PrelaSQL]{Movie} table:
+We also add a \textsf{company} column to the \prela{Movie} table:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 my \company = [(646, 1), (478, 2)];
-\end{lstlisting}
+\end{rakucode}
 % 
 With two tables we need to implement join. But we already did!
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie SELECT company SELECT name
 -- (646, "Wiseau-Films"), (478, "Filmirage")
-\end{lstlisting}
+\end{prelacode}
 % 
 We can get an even nicer syntax:
 % 
-\begin{lstlisting}
+\begin{rakucode}
 multi sub infix:<·>(@r, @s) { @r SELECT @s }
-\end{lstlisting}
+\end{rakucode}
 \hrule
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie WHERE company·country == "US"
         AND keyword == "romance"
      SELECT title AND company·name
 -- (646, ("The Room", "Wiseau-Films"))
-\end{lstlisting}
+\end{prelacode}
 % 
 As before, we can refactor so we \textsf{DRY} (\textsf{DRO}?):
 % 
-\begin{lstlisting}[language=PrelaSQL]
+\begin{prelacode}
 Movie WHERE keyword == "romance"
      SELECT title AND (company WHERE country == "US"
                               SELECT name)
-\end{lstlisting}
+\end{prelacode}
 % 
 \medskip
 \noindent\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule}
