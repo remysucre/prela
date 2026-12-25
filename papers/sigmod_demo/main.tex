@@ -6,6 +6,12 @@
 %  - optional video (<= 5 min): put its URL in the abstract
 \documentclass[sigconf,9pt,screen]{acmart}
 
+% Live preview (TeXpresso runs XeTeX): skip hyperxmp, whose PDF metadata adds
+% over a second to every update. The pdflatex build still loads it.
+\ifdefined\XeTeXversion
+  \expandafter\def\csname ver@hyperxmp.sty\endcsname{9999/12/31}
+\fi
+
 \usepackage{listings}
 
 \definecolor{CodeKeyword}{HTML}{D73A49}
@@ -15,7 +21,7 @@
 
 \lstdefinelanguage{Prela}{
   sensitive=true,
-  morekeywords=[1]{with,and,eq,select,gt,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,min,max,sum,avg,count,count_distinct},
+  morekeywords=[1]{with,and,eq,select,gt,ge,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,min,max,sum,avg,count,count_distinct},
   morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
   morecomment=[l]{//},
   morestring=[b]",
@@ -37,8 +43,8 @@
 
 \lstdefinelanguage{PlainSQL}{
   sensitive=false,
-  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit,like,between,case,when,then,else,end,date},
-  morekeywords=[2]{min,max,count,sum,avg,extract},
+  morekeywords=[1]{select,from,where,group,by,having,order,join,on,as,and,or,not,in,is,null,distinct,limit,like,between,case,when,then,else,end,date,with,exists},
+  morekeywords=[2]{min,max,count,sum,avg,extract,cast,try_cast},
   morecomment=[l]{--},
   morestring=[b]',
 }
@@ -61,7 +67,14 @@
 
 \newcommand{\code}{\lstinline[style=prela]}
 \newcommand{\sql}{\lstinline[style=sql]}
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\newenvironment{reltable}[1]
+  {\begingroup\setlength{\arrayrulewidth}{0.5pt}\setlength{\tabcolsep}{4pt}%
+   \renewcommand{\arraystretch}{0.95}\begin{tabular}{#1}\hline}
+  {\\\hline\end{tabular}\endgroup}
+\newcommand{\headergap}{\\\hline\noalign{\vskip 2pt}\hline}
+% \named{name}{table}: a table with its name centered above it
+\newcommand{\named}[2]{\begin{tabular}[b]{@{}c@{}}\texttt{\small #1}\\[1pt]#2\end{tabular}}
 
 % Placeholders: replace with the ACM rights-form output on acceptance.
 \setcopyright{acmlicensed}
@@ -73,7 +86,7 @@
 
 \begin{document}
 
-\title{Prela \todo{demo title}}
+\title{TITLE}
 
 \author{Yisu Remy Wang}
 \affiliation{%
@@ -92,7 +105,6 @@
   \country{USA}}
 
 \begin{abstract}
-\todo{abstract, with video URL if there is one}
 \end{abstract}
 
 % \begin{CCSXML} ... \end{CCSXML}  generate at https://dl.acm.org/ccs
@@ -102,16 +114,207 @@
 \maketitle
 
 \section{Introduction}\label{sec:intro}
-\todo{problem, target users, novelty; cite prior Prela publications~\cite{prela-cidr27}}
 
-\section{System Overview}\label{sec:system}
-\todo{architecture, functionality, key techniques; state which parts are implemented and which are not yet}
+% TODO:
+% 
+% example query
+% high-level idea of Prela
+
+\begin{figure}
+\centering
+\named{movies}{%
+\begin{reltable}{|c|c|c|c|}
+ID & title & year & company \headergap
+0 & The Godfather & 1972 & 0 \\\hline
+1 & Seven Samurai & 1954 & 1 \\\hline
+2 & Casablanca & 1942 & 2
+\end{reltable}}
+
+\vspace{0.6em}
+\named{movie}{%
+\begin{reltable}{|c|c|}
+ID & \# \headergap
+0 & 0 \\\hline 1 & 1 \\\hline 2 & 2
+\end{reltable}}\hspace{2.5pt}%
+\named{title}{%
+\begin{reltable}{|c|c|}
+\# & title \headergap
+0 & The Godfather \\\hline 1 & Seven Samurai \\\hline 2 & Casablanca
+\end{reltable}}\hspace{2.5pt}%
+\named{year}{%
+\begin{reltable}{|c|c|}
+\# & year \headergap
+0 & 1972 \\\hline 1 & 1954 \\\hline 2 & 1942
+\end{reltable}}\hspace{2.5pt}%
+\named{company}{%
+\begin{reltable}{|c|c|}
+\# & company \headergap
+0 & 0 \\\hline 1 & 1 \\\hline 2 & 2
+\end{reltable}}
+\caption{A table of movies (top) and its decomposition (bottom)}\label{fig:movie}
+\Description{A four-column movie table with ID, title, year, and company, and below it four two-column tables mapping ID to row number and row number to title, year, and company.}
+\end{figure}
+
+\begin{figure}
+\centering
+\named{companies}{%
+\begin{reltable}{|c|c|c|}
+ID & name & country \headergap
+0 & Paramount & [us] \\\hline
+1 & Toho & [jp] \\\hline
+2 & Warner Bros. & [us]
+\end{reltable}}
+
+\vspace{0.6em}
+\named{id2row}{%
+\begin{reltable}{|c|c|}
+ID & \# \headergap
+0 & 0 \\\hline 1 & 1 \\\hline 2 & 2
+\end{reltable}}\hspace{2.5pt}%
+\named{name}{%
+\begin{reltable}{|c|c|}
+\# & name \headergap
+0 & Paramount \\\hline 1 & Toho \\\hline 2 & Warner Bros.
+\end{reltable}}\hspace{2.5pt}%
+\named{country}{%
+\begin{reltable}{|c|c|}
+\# & country \headergap
+0 & [us] \\\hline 1 & [jp] \\\hline 2 & [us]
+\end{reltable}}
+\caption{A table of companies and its decomposition}\label{fig:company}
+\Description{A three-column company table with ID, name, and country, and below it three two-column tables mapping ID to row number and row number to name and country.}
+\end{figure}
+
+\section{The Prela Language}\label{sec:system}
+
+\subsubsection*{Data Model} 
+
+The key idea behind Prela is that an algebra over \emph{binary} relations provides a better foundation for data systems than Codd's $n$-ary relational algebra~\cite{DBLP:journals/cacm/Codd70}.
+Binary relations provide a unified representation for high-level data models (Entity/Relationship~\cite{DBLP:journals/tods/Chen76,DBLP:conf/cidr/Deshpande25}) and low-level storage (column stores~\cite{bonczMILPrimitivesQuerying1999,copelandDecompositionStorageModel1985}).
+In addition, an algebra of binary relations has a low degree of freedom ~\cite{bonczMILPrimitivesQuerying1999,DBLP:journals/debu/IdreosGNMMK12,DBLP:conf/cidr/BonczZN05}, resulting in a highly compositional query language and a simple and extensible query engine.
+
+In Prela, a ``wide'' table with $k$ attributes is decomposed into $k$ binary relations, each with two columns.
+For example, consider the table of movies in Figure~\ref{fig:movie}.
+After decomposition, each attribute becomes a binary relation mapping row numbers to the corresponding attribute values.
+An ``entity'' relation maps primary keys to row numbers.
+For simplicity, we assume here that primary keys and row numbers coincide.
+
+\subsubsection*{Operator Semantics}
+
+The central operator in Prela is the \emph{relational composition} \code{.select}, which generalizes function composition.
+To compose two functions, we feed the output of the first as input to the second.
+Likewise, the composition of two relations $R(x, y)$ and $S(y, z)$ first maps $x$ under $R$ to get some $y$ values, then maps these $y$ values under $S$ to get some $z$ values.
+For each such $z$, the pair $(x, z)$ is in the composition $R;S$.
+
+\code{.select} models field access in an object-oriented data model.
+For example, \code{movie.select(title)} maps each movie's ID to its title.
+It also allows us to view foreign key relationships in the same way: \code{movie.select(company).select(name)} seamlessly joins \code{movie} with \code{company} to map each movie's ID to the name of its production company.\footnotemark
+\footnotetext{Note that this query would not work as written if \code{company}'s primary keys did not coincide with row numbers. We would need to insert a hop through \code{id2row}, as follows: \code{movie.select(company).select(id2row).select(name)}. In fact, Prela automatically inserts this row lookup in foreign key joins, so it we don't need to spell it out manually.}
+
+Prela offers two ways of restricting a relation.
+\code{r.filt(p)} keeps those pairs \code{(x, y)} in \code{r} where \code{y} satisfies the predicate \code{p}.
+Common filter predicates, such as equality with a given value, have ready-made implementations; for example, \code{r.eq(v)} keeps pairs whose second element is equal to \code{v}.
+Likewise for \code{.gt, .ge, .lt}, etc.
+The second restriction operator is \code{.with}.
+\code{r.with(s)} keeps pairs in \code{r} whose second element appears among the keys of \code{s}.
+Thus, \code{year.gt(1953)} contains the pairs \code{(0, 1972)} and \code{(1, 1954)}, and 
+\begin{lstlisting}
+movie.with(year.gt(1953)).select(title)
+\end{lstlisting}
+contains \code{(0, "The Godfather")} and \code{(1, "Seven Samurai")}.
+
+The next operator is the \emph{relational product}, implemented by Prela's \code{.and}.
+\code{r.and(s)} consists of pairs \code{(x, (y, z))} where \code{(x, y)} is in \code{r} and \code{(x, z)} is in \code{s}.
+Note that \code{r.and(s)} is still a binary relation; its second element is itself a pair.
+The operator allows us to pack several attributes into a single binary relation.
+It also functions as logical conjunction.
+For example,
+\begin{lstlisting}
+movie.with(year.gt(1953).and(genre).eq("Drama"))
+\end{lstlisting}
+consists of the IDs of dramas made after 1953.
+
+
+The final core operators implement grouping and aggregation.
+The \emph{relational inverse} \code{r.inv()} simply inverts the pairs in \code{r}.
+Surprisingly, this suffices to implement grouping:
+\code{r.group_by(s)} desugars to \code{s.inv()}.
+Indeed, consider \code{movie.group_by(genre)}, i.e. \code{genre.inv()}.
+Considered as a multi-valued function, this relation maps each genre to the movies of that genre.
+This is precisely what it means to group movies by their genre!
+
+To aggregate grouped relations, Prela provides \code{.fold}, which implements group-wise \code{foldl}.
+We omit the details and simply note that Prela uses \code{.fold} to implement operators for common aggregation functions, such as \code{.min}, \code{.max}, etc.
+For example, 
+\begin{lstlisting}
+movie.group_by(genre).select(year).min()
+\end{lstlisting}
+maps each genre to the first movie produced in that genre.
 
 \section{Demonstration}\label{sec:demo}
-\todo{what the audience sees, how they interact, scenario or script}
 
+To demonstrate the expressivity and flexibility of Prela, we work through increasingly complex queries over a JOB-like schema, illustrating important Prela features along the way.
+
+Let's start with a simple select-project-join query:
+\begin{lstlisting}[style=prela]
+let films = movie.with(kind.eq("movie").and(year.gt(2000)));
+films.select(title)
+\end{lstlisting}
+The meaning of \code{films} is clear from the code: \emph{movies whose kind is ``movie'' [as opposed to ``tv show,'' etc.] and whose year is greater than 2000}.
+Although this query joins \code{movie}, \code{kind} and \code{year} (each of which is a separate relation), the join conditions are implicit in the operators.
+Note that \code{.and} is used as logical conjunction.
+Note also how easy it is to create a CTE: simply assign a relation to a local variable.
+We'll build up more complex queries out of such CTEs.
+
+Now, let's find those movies that were produced by an American company, which requires a FK join through the \code{Company} entity:
+\begin{lstlisting}[style=prela]
+let am = films.with(company.select(country).eq("[us]"));
+am.select(title)
+\end{lstlisting}
+Note that FK join conditions are also implicit.
+Indeed, Prela's surface syntax does not distinguish between FK joins and attribute navigation.
+
+Now let's find the directors of those movies:
+\begin{lstlisting}[style=prela]
+let director = cast.with(role.eq("director"))
+                   .select(person);
+am.select(title.and(director.select(name)))
+\end{lstlisting}
+Here, \code{cast} is a multi-FK column of \code{movie}: it maps each movie to that movie's casting credits.
+\code{director} maps movies to their directors and can be used as if it were simply an attribute of \code{movie}.
+Note that \code{.and} is now used to collect several attributes, rather than as logical conjunction.
+
+Next, let's further restrict to american movies with ratings above 8.0:
+\begin{lstlisting}[style=prela]
+let rating = data.with(ty.eq("rating"))
+                 .select(text).map(parse_f64);
+am.select(title.and(director.select(name))
+               .and(rating.gt(8.0)))
+\end{lstlisting}
+To get a movie's rating, we use Prela's \code{.map} operator, which maps an ordinary Rust closure over its receiver's values, in this case parsing a string into a \code{f64}.
+Observe that restrictions using \code{.with}, \code{.eq}, and \code{.gt} are syntactic children of the subquery they restrict (compare with the arbitrary distance between a table and a corresponding \code{WHERE} clause in SQL).
+
+To exercise grouping, let's find directors who made more than 20 recent American films:
+\begin{lstlisting}[style=prela]
+let prolific = am.group_by(director).count().gt(20);
+prolific.and(name) // Id<Person> -> (count, name)
+\end{lstlisting}
+\code{.group_by} maps each director to their films.
+Note that there is no distinction between restrictions on aggregated and non-aggregated relations: \code{.gt} works for both~\cite{shuteSQLHasProblems2024}.
+
+Grouping by \code{director} maps each director to their films, and \code{.count} counts them.
+SQL's \sql{HAVING} is just another \code{.gt}.
+
+\begin{lstlisting}[style=prela]
+am.with(director.select(prolific))
+  .select(title.and(rating.gt(8.0)))
+\end{lstlisting}
+\noindent\emph{Which highly rated films were made by prolific directors?}
+Here \code{prolific}, a whole aggregate query, is used as a predicate.
+Prela reuses every earlier definition unchanged, so the new query is only two lines, whereas the SQL has to be restructured into CTEs.
+
+\newpage
 \section{Conclusion}\label{sec:conclusion}
-\todo{conclusion}
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
