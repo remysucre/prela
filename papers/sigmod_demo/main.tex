@@ -24,6 +24,7 @@
   morekeywords=[1]{with,and,eq,select,gt,ge,lt,filt,reduce,fold,inv,group_by,rx,map,gather,drive,probe,drv,prb,len,opt,is_in,between,min,max,sum,avg,count,count_distinct},
   morekeywords=[2]{for,in,let,fn,if,else,match,return,mut,move,true,false},
   morecomment=[l]{//},
+  moredelim=[l][\color{CodeComment}]{=>}, % REPL-style output
   morestring=[b]",
 }
 
@@ -237,11 +238,13 @@ consists of the IDs of dramas made after 1953.
 
 The final core operators implement grouping and aggregation.
 The \emph{relational inverse} \code{r.inv()} simply inverts the pairs in \code{r}.
-Surprisingly, this suffices to implement grouping:
-\code{r.group_by(s)} desugars to \code{s.inv()}.
+Surprisingly, this (almost) suffices to implement grouping.
 Indeed, consider \code{movie.group_by(genre)}, i.e. \code{genre.inv()}.
 Considered as a multi-valued function, this relation maps each genre to the movies of that genre.
 This is precisely what it means to group movies by their genre!
+The only issue is that \code{genre.inv()} alone could only group \emph{all} movies by genre.
+Below, we'll want to group a subset of movies.
+Thus, \code{r.group_by(s)} desugars to \code{s.inv().with(r.inv())}.
 
 To aggregate grouped relations, Prela provides \code{.fold}, which implements group-wise \code{foldl}.
 We omit the details and simply note that Prela uses \code{.fold} to implement operators for common aggregation functions, such as \code{.min}, \code{.max}, etc.
@@ -259,6 +262,9 @@ Let's start with a simple select-project-join query:
 \begin{lstlisting}[style=prela]
 let films = movie.with(kind.eq("movie").and(year.gt(2000)));
 films.select(title)
+=> (1755248, "Cage")
+=> (2080286, "Locus of Control")
+=> ...
 \end{lstlisting}
 The meaning of \code{films} is clear from the code: \emph{movies whose kind is ``movie'' [as opposed to ``tv show,'' etc.] and whose year is greater than 2000}.
 Although this query joins \code{movie}, \code{kind} and \code{year} (each of which is a separate relation), the join conditions are implicit in the operators.
@@ -270,6 +276,9 @@ Now, let's find those movies that were produced by an American company, which re
 \begin{lstlisting}[style=prela]
 let am = films.with(company.select(country).eq("[us]"));
 am.select(title)
+=> (1755248, "Cage")
+=> (2080286, "Locus of Control")
+=> ...
 \end{lstlisting}
 Note that FK join conditions are also implicit.
 Indeed, Prela's surface syntax does not distinguish between FK joins and attribute navigation.
@@ -279,6 +288,9 @@ Now let's find the directors of those movies:
 let director = cast.with(role.eq("director"))
                    .select(person);
 am.select(title.and(director.select(name)))
+=> (1755248, ("Cage", "Karner, Nick"))
+=> (2080286, ("Locus of Control", "Rosen, Larry"))
+=> ...
 \end{lstlisting}
 Here, \code{cast} is a multi-FK column of \code{movie}: it maps each movie to that movie's casting credits.
 \code{director} maps movies to their directors and can be used as if it were simply an attribute of \code{movie}.
@@ -290,28 +302,77 @@ let rating = data.with(ty.eq("rating"))
                  .select(text).map(parse_f64);
 am.select(title.and(director.select(name))
                .and(rating.gt(8.0)))
+=> (1755248, (("Cage", "Karner, Nick"), 8.6))
+=> (2080286, (("Locus of Control", "Rosen, Larry"), 8.1))
+=> ...
 \end{lstlisting}
 To get a movie's rating, we use Prela's \code{.map} operator, which maps an ordinary Rust closure over its receiver's values, in this case parsing a string into a \code{f64}.
 Observe that restrictions using \code{.with}, \code{.eq}, and \code{.gt} are syntactic children of the subquery they restrict (compare with the arbitrary distance between a table and a corresponding \code{WHERE} clause in SQL).
 
-To exercise grouping, let's find directors who made more than 20 recent American films:
+To exercise grouping and aggregation, let's find directors who made more than 20 recent American films:
 \begin{lstlisting}[style=prela]
 let prolific = am.group_by(director).count().gt(20);
-prolific.and(name) // Id<Person> -> (count, name)
+prolific.and(name)
+=> (785251, (23, "Karner, Nick"))
+=> (1336134, (61, "Rosen, Larry"))
+=> ...
 \end{lstlisting}
-\code{.group_by} maps each director to their films.
-Note that there is no distinction between restrictions on aggregated and non-aggregated relations: \code{.gt} works for both~\cite{shuteSQLHasProblems2024}.
+\code{.group_by} maps each director to their films; aggregating with \code{.count} maps each director to the number of movies they've directed. 
+Note that there is no distinction between restrictions on aggregated and non-aggregated relations: \code{.gt} works for both (compare SQL's use of \code{HAVING} to aggregate grouped relations)~\cite{shuteSQLHasProblems2024}.
 
-Grouping by \code{director} maps each director to their films, and \code{.count} counts them.
-SQL's \sql{HAVING} is just another \code{.gt}.
-
+Finally, let's put it all together to find which highly rated films were made by prolific directors:
 \begin{lstlisting}[style=prela]
 am.with(director.select(prolific))
   .select(title.and(rating.gt(8.0)))
+=> (1755248, ("Cage", 8.6))
+=> (2080286, ("Locus of Control", 8.1))
+=> ...
 \end{lstlisting}
-\noindent\emph{Which highly rated films were made by prolific directors?}
-Here \code{prolific}, a whole aggregate query, is used as a predicate.
-Prela reuses every earlier definition unchanged, so the new query is only two lines, whereas the SQL has to be restructured into CTEs.
+Here we use the aggregate query \code{prolific} as a predicate.
+Prela's combinatorial syntax allows us to flexibly reuse previous queries.
+The comparison with the SQL equivalent is instructive:
+\begin{lstlisting}[style=prela]
+let films = movie.with(kind.eq("movie").and(year.gt(2000)));
+let am = films.with(company.select(country).eq("[us]"));
+let director = cast.with(role.eq("director"))
+                   .select(person);
+let rating = data.with(ty.eq("rating"))
+                 .select(text).map(parse_f64);
+let prolific = am.group_by(director).count().gt(20);
+am.with(director.select(prolific))
+  .select(title.and(rating.gt(8.0)))
+\end{lstlisting}
+\begin{lstlisting}[style=sql]
+  WITH am AS (
+       SELECT id, title
+         FROM movie
+        WHERE kind = 'movie'
+              AND year > 2000
+              AND id IN (
+                  SELECT movie_id
+                    FROM company
+                   WHERE country = '[us]')
+    ), director AS (
+       SELECT movie_id, person_id
+         FROM "cast"
+        WHERE role = 'director'
+    ), prolific AS (
+       SELECT person_id
+         FROM am
+         JOIN director ON movie_id = am.id
+        GROUP BY person_id
+       HAVING COUNT(*) > 20
+    )
+SELECT title, CAST(text AS DOUBLE) AS rating
+  FROM am
+  JOIN data ON movie_id = am.id
+ WHERE ty = 'rating'
+       AND CAST(text AS DOUBLE) > 8.0
+       AND am.id IN (
+           SELECT movie_id
+             FROM director
+             JOIN prolific USING (person_id));
+\end{lstlisting}
 
 \newpage
 \section{Conclusion}\label{sec:conclusion}
